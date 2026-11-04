@@ -328,6 +328,8 @@ export type PluginRuntimeCore = {
   };
   tts: {
     buildSystemPromptHintAsync?: TtsRuntimeApi["buildTtsSystemPromptHintAsync"];
+    /** Sanitized, read-only effective primary speech selection for provider-aware prompts. */
+    prepareSpeechPromptContext: typeof import("../../tts/tts-prompt-context.js").prepareSpeechPromptContext;
     prepareTtsRequest: typeof import("../../tts/tts-request.js").prepareTtsRequest;
     textToSpeech: typeof import("../../tts/tts.js").textToSpeech;
     textToSpeechStream: TtsRuntimeApi["textToSpeechStream"];

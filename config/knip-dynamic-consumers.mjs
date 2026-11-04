@@ -731,6 +731,7 @@ export function compileDynamicConsumerEdges(source, filePath, scriptEntrypoints 
     ["extensions/codex/src/session-catalog-control.ts", "./app-server/shared-client.js"],
     ["src/plugins/runtime/index.ts", "../../tts/tts.js"],
     ["src/plugins/runtime/index.ts", "../../tts/tts-request.js"],
+    ["src/plugins/runtime/index.ts", "../../tts/tts-prompt-context.js"],
     [
       "src/infra/outbound/message-gateway-options.ts",
       "./message.gateway.runtime.js",
