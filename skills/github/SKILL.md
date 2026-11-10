@@ -25,6 +25,18 @@ metadata:
 
 Use `gh` for GitHub. Use `git` for local commits/branches/push/pull. Use code-reading tools for deep reviews.
 
+## Drafts the requester can review
+
+Before handing over an Issue, PR, or comment draft, use the requester's reading language for the draft itself, including the title and explanations of quoted errors. In this workspace, provide Japanese. An English submission version alone is not a reviewable deliverable for this user; a Japanese chat summary does not replace a readable full draft. Preserve technical identifiers and exact error strings alongside their translations. If an English submission is needed later, derive it from the reviewed Japanese content without changing claims or certainty. Draft preparation does not authorize publication.
+
+## Submission language is separate from review language
+
+Keep the full Japanese review draft separate from the actual public submission. Use the destination repository's normal language for public titles, bodies, and comments; English-language upstream projects normally receive English. The requester's Japanese review preference does not change the publication language. Immediately before an authorized create/edit, inspect the exact outgoing title and body for language, claims, and certainty. Publish Japanese only when explicitly requested or required by the destination. Draft preparation alone does not authorize publication.
+
+## Route an Issue by the change required
+
+Identify the smallest implementation that meets the user's goal before selecting its repository. The repository storing data or exposing an API is not automatically the owner of a script or skill that reads it. For an inventory/report based on existing records, use the repository that owns the consuming script/skill; do not silently turn it into a core UI, collection, or API change. A genuinely required core behavior/API/UI change belongs in the core repository. Verify the target remote and existing issues. When correcting a destination, prefer transferring the existing Issue and updating its scope and local index over creating a duplicate.
+
 ## Auth
 
 ```bash
