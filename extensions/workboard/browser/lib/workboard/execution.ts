@@ -32,6 +32,26 @@ export function canStartWorkboardCard(card: WorkboardCard): boolean {
   return !workboardCardSessionKey(card);
 }
 
+export function workboardStartBlockReason(
+  card: WorkboardCard,
+  mode: WorkboardExecutionMode,
+  now = Date.now(),
+): "linked" | "missingSchedule" | "futureSchedule" | undefined {
+  if (!canStartWorkboardCard(card)) {
+    return "linked";
+  }
+  if (mode === "autonomous") {
+    const scheduledAt = card.metadata?.automation?.scheduledAt;
+    if (typeof scheduledAt === "number" && scheduledAt > now) {
+      return "futureSchedule";
+    }
+    if (card.status === "scheduled" && scheduledAt == null) {
+      return "missingSchedule";
+    }
+  }
+  return undefined;
+}
+
 function assertCurrentCard(state: WorkboardUiState, card: WorkboardCard): void {
   const current = state.cards.find((candidate) => candidate.id === card.id);
   if (!current || current.updatedAt !== card.updatedAt) {
@@ -77,15 +97,16 @@ export async function startWorkboardCard(
   const mode = params.mode ?? "autonomous";
   const model =
     engine === "codex" || engine === "claude" ? WORKBOARD_ENGINE_MODELS[engine] : undefined;
-  const scheduledAt = params.card.metadata?.automation?.scheduledAt;
   initialState.error = null;
-  if (
-    mode === "autonomous" &&
-    (typeof scheduledAt === "number"
-      ? scheduledAt > Date.now()
-      : params.card.status === "scheduled")
-  ) {
-    initialState.error = t("workboard.scheduledStartBlocked");
+  const block = workboardStartBlockReason(params.card, mode);
+  if (block) {
+    initialState.error = t(
+      block === "linked"
+        ? "workboard.alreadyStarted"
+        : block === "missingSchedule"
+          ? "workboard.startBlockMissingSchedule"
+          : "workboard.startBlockFutureSchedule",
+    );
     notifyWorkboard(params.host);
     return null;
   }
@@ -93,7 +114,7 @@ export async function startWorkboardCard(
     { ...params, cardId: params.card.id, reconcileConflict: false },
     async (state, client) => {
       assertCurrentCard(state, params.card);
-      if (!canStartWorkboardCard(params.card)) {
+      if (workboardStartBlockReason(params.card, mode)) {
         throw new Error(t("workboard.alreadyStarted"));
       }
       if (mode === "autonomous") {
