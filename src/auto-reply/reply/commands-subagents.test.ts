@@ -109,6 +109,8 @@ describe("subagents status", () => {
       startedAt: 1000,
       endedAt: 2000,
       outcome: { status: "ok" },
+      cleanupCompletedAt: 2500,
+      delivery: { status: "delivered" },
     });
     const text = await statusText(5000);
     expectText(text, ["🤖 Subagents: 0 active · 1 done"], ["  • finished task"]);
@@ -132,6 +134,7 @@ describe("subagents status", () => {
         createdAt: now - ageMs,
         startedAt: now - ageMs,
         endedAt: ended ? now - 500 : undefined,
+        ...(name === "done" ? { cleanupCompletedAt: now - 400 } : {}),
         ...(name === "first"
           ? {
               execution: { status: "running", startedAt: now - ageMs, endedAt: Infinity },

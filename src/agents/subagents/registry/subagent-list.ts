@@ -42,6 +42,8 @@ export type SubagentListReadContext = {
   view: ReturnType<typeof buildSubagentRunView>;
   childSessionsByController: ReadonlyMap<string, string[]>;
   pendingDescendants: ReadonlyMap<string, number>;
+  /** Descendants still executing; pending counts also include ended descendants awaiting settlement. */
+  activeDescendants: ReadonlyMap<string, number>;
   execution: ReadonlyMap<string, SubagentExecutionObservation>;
 };
 
@@ -59,6 +61,12 @@ export function captureSubagentListReadContext(
       readIndex.countPendingDescendantRuns(entry.childSessionKey, {
         excludeSettledDelivery: true,
       }),
+    ]),
+  );
+  const activeDescendants = new Map(
+    runs.map((entry) => [
+      entry.childSessionKey,
+      readIndex.countActiveDescendantRuns(entry.childSessionKey),
     ]),
   );
   const view = buildSubagentRunView({
@@ -79,6 +87,7 @@ export function captureSubagentListReadContext(
     view,
     childSessionsByController,
     pendingDescendants,
+    activeDescendants,
     execution,
   };
 }

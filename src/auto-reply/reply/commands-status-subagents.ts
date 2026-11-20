@@ -48,16 +48,19 @@ export function buildSubagentsStatusLine(params: {
       resolveSubagentCleanupStatus(entry) === "pending" ||
       entry.delivery?.status === "suspended",
   );
-  const finished = relevantRuns.filter(
-    (entry) => hasSubagentRunEnded(entry) && !isYieldedSubagentRun(entry),
-  );
-  const pending = finished.filter(
+  // A finished parent still waiting on executing children is active work, not settlement debt.
+  // Ended children that only await delivery or cleanup leave the parent in settlement.
+  const settling = relevantRuns.filter(
     (entry) =>
-      resolveSubagentCleanupStatus(entry) === "pending" ||
-      (context.list.pendingDescendants.get(entry.childSessionKey) ?? 0) > 0,
+      hasSubagentRunEnded(entry) &&
+      !isYieldedSubagentRun(entry) &&
+      (context.list.activeDescendants.get(entry.childSessionKey) ?? 0) === 0,
+  );
+  const pending = settling.filter(
+    (entry) => resolveSubagentCleanupStatus(entry) === "pending",
   ).length;
   const held = relevantRuns.filter((entry) => entry.delivery?.status === "suspended").length;
-  const active = relevantRuns.length - finished.length;
+  const active = relevantRuns.length - settling.length;
   const done = context.runs.filter(
     (entry) => !relevantRuns.includes(entry) && hasSubagentRunEnded(entry),
   ).length;
@@ -69,7 +72,7 @@ export function buildSubagentsStatusLine(params: {
     const startedAt = entry.execution.startedAt ?? entry.sessionStartedAt ?? entry.createdAt;
     const durationMs = Math.max(
       0,
-      (hasSubagentRunEnded(entry) && !isYieldedSubagentRun(entry) ? entry.execution.endedAt : now) -
+      (entry.execution.endedAt && pendingDescendants === 0 ? entry.execution.endedAt : now) -
         startedAt,
     );
     const duration = formatDurationCompact(durationMs, { spaced: true }) ?? "0s";
