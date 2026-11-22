@@ -848,7 +848,6 @@ it("requires conversation write access before a human owner selects a result con
             { id: job.id, patch: { delivery: { mode: "none", sessionKey } } },
             undefined,
             undefined,
-            undefined,
             alice,
           );
         expectDenied(await select(conversations.foreign), "for this connection");

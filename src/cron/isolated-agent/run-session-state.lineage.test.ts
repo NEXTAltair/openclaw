@@ -82,6 +82,7 @@ it("stamps the occurrence's parent only through cron run preparation", async () 
     previousSessionId: undefined,
     resetBoundaryPending: undefined,
     initialSessionEntry: entry,
+    restoresArchivedSession: false,
   };
   const runSessionKey = "agent:main:cron:job:run:base-session";
   const parent = {

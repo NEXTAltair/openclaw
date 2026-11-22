@@ -140,6 +140,7 @@ async function withWebchatTool(
       await check({
         cron,
         tool,
+        revoke,
         sessionStorePath,
         cronStorePath: storePath,
         operator: async (method, params) => {
