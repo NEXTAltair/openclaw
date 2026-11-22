@@ -101,18 +101,10 @@ it(
           await expect.poll(() => history(inbox)).toContain("SELECTED_PROOF_ANNOUNCE");
           expect(await history(creator)).not.toContain("SELECTED_PROOF_ANNOUNCE");
 
-          // A reset destination fails closed: no write to its new generation or the creator.
+          // Delivery is by key: a reset destination keeps receiving the result, the creator does not.
           await rpc("sessions.reset", { key: inbox, reason: "new" });
           expect(await run(announce.id)).toMatchObject({ run: { status: "ok" } });
-          expect(await lastRun(announce.id)).toMatchObject({ deliveryStatus: "not-delivered" });
-          expect(await history(inbox)).not.toContain("SELECTED_PROOF_ANNOUNCE");
-          expect(await history(creator)).not.toContain("SELECTED_PROOF_ANNOUNCE");
-          // Selecting the same key again follows the new generation.
-          await rpc("cron.update", {
-            id: announce.id,
-            patch: { delivery: { mode: "announce", sessionKey: inbox } },
-          });
-          expect(await run(announce.id)).toMatchObject({ run: { status: "ok" } });
+          expect(await lastRun(announce.id)).toMatchObject({ deliveryStatus: "delivered" });
           await expect.poll(() => history(inbox)).toContain("SELECTED_PROOF_ANNOUNCE");
           expect(await history(creator)).not.toContain("SELECTED_PROOF_ANNOUNCE");
           // Clearing restores implicit delivery.
@@ -278,8 +270,9 @@ it.each(["current", "persistent"] as const)(
                 limit: 1,
               })
             ).entries[0],
-          ).toMatchObject({ deliveryStatus: "not-delivered" });
-          expect(await history(inbox)).not.toContain("SELECTED_SHARED_PROOF");
+          ).toMatchObject({ deliveryStatus: "delivered" });
+          await expect.poll(() => history(inbox)).toContain("SELECTED_SHARED_PROOF");
+          const deliveredCopies = (await history(inbox)).split("SELECTED_SHARED_PROOF").length;
           await rpc("cron.update", {
             id: job.id,
             patch: { delivery: { mode: "none", sessionKey: inbox } },
@@ -289,7 +282,10 @@ it.each(["current", "persistent"] as const)(
           ).toMatchObject({
             run: { status: "ok" },
           });
-          expect(await history(inbox)).not.toContain("SELECTED_SHARED_PROOF");
+          // A silent job adds no further copy.
+          expect((await history(inbox)).split("SELECTED_SHARED_PROOF").length).toBe(
+            deliveredCopies,
+          );
           expect(fixture.errors).toEqual([]);
         },
         () => fixture.close(),

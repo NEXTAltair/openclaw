@@ -88,7 +88,7 @@ it("keeps the selected conversation over a configured default destination", () =
     ]);
   }, "isolated"));
 
-it("fails delivery to a reset selected conversation without falling back", () =>
+it("keeps delivering to a reset selected conversation by its key", () =>
   withCompletionFixture(async (fixture) => {
     const inbox = await selectInbox(fixture);
     await resetSessionEntryLifecycle({
@@ -102,11 +102,11 @@ it("fails delivery to a reset selected conversation without falling back", () =>
     });
 
     await expect(dispatchCronDelivery(fixture.params)).resolves.toMatchObject({
-      delivered: false,
-      deliveryError: expect.stringContaining("session rebound"),
-      disposition: { kind: "error", errorKind: "delivery-target" },
+      delivered: true,
     });
-    expect(await assistantMessages(inbox)).toEqual([]);
+    expect((await assistantMessages(inbox)).map((message) => message?.content)).toEqual([
+      [{ type: "text", text: "Inbox report" }],
+    ]);
     expect(await assistantMessages(fixture.scope)).toEqual([]);
   }, "isolated"));
 
