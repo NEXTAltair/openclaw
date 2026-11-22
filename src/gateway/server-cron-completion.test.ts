@@ -908,23 +908,23 @@ describe("selected internal conversation", () => {
     });
   });
 
-  it("fails delivery to a reset conversation without falling back", async () => {
+  it("keeps delivering to a reset conversation by its key", async () => {
     await withCompletionFixture("command", async (fixture) => {
       const { inbox, alert, reset } = await selectInbox(fixture);
       await reset();
 
       await expect(fixture.finalize()).resolves.toMatchObject({
         deliveryAttempted: true,
-        delivered: false,
-        deliveryError: expect.stringContaining("session rebound"),
+        delivered: true,
       });
       const notice = alert("last");
-      await expect(notice.sent).rejects.toThrow("session rebound");
-      expect(notice.onDeliverySettled).toHaveBeenCalledExactlyOnceWith(
-        expect.objectContaining({ delivered: false, status: "not-delivered" }),
-      );
+      await notice.sent;
+      expect(notice.onDeliverySettled).toHaveBeenCalledExactlyOnceWith({
+        delivered: true,
+        status: "delivered",
+      });
       expect(fixture.sendText).not.toHaveBeenCalled();
-      expect(await fixture.messages(inbox)).toEqual([]);
+      expect(await fixture.messages(inbox)).toHaveLength(2);
       await fixture.assertNoResults();
     });
   });

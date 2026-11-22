@@ -209,15 +209,22 @@ describe.each([
     }),
   );
 
-  it.each(["reset", "uncaptured"] as const satisfies readonly Binding[])(
+  it("commits the notice to a selected conversation that was reset after selection", () =>
+    withNoticeFixture(delivery, failureAlert, async (fixture) => {
+      // Delivery is by conversation key, so a reset keeps receiving the job's notices.
+      await fixture.reset();
+      await fixture.dispatch(fixture.produceThreshold());
+
+      expect(await fixture.messages(inboxKey)).toEqual([expect.stringContaining("run failures")]);
+      expect(await fixture.messages(creatorKey)).toEqual([]);
+      expect(fixture.enqueueSessionEvent).not.toHaveBeenCalled();
+    }));
+
+  it.each(["uncaptured"] as const satisfies readonly Binding[])(
     "records a %s destination and tells the owning agent instead of the creator",
-    async (binding) =>
+    async () =>
       withNoticeFixture(delivery, failureAlert, async (fixture) => {
-        if (binding === "reset") {
-          await fixture.reset();
-        } else {
-          delete fixture.job.deliveryConversation;
-        }
+        delete fixture.job.deliveryConversation;
         await fixture.dispatch(fixture.produceThreshold());
 
         expect(await fixture.messages(inboxKey)).toEqual([]);
@@ -306,18 +313,29 @@ it("keeps a silent job quiet when only the destination is selected", () =>
     expect(fixture.produceThreshold()).toEqual([]);
   }));
 
-it.each(["reset", "uncaptured"] as const satisfies readonly Binding[])(
+it("sends an explicit alert to a selected conversation that was reset after selection", () =>
+  withNoticeFixture(
+    { mode: "none", sessionKey: inboxKey },
+    { after: 1, cooldownMs: 0 },
+    async (fixture) => {
+      await fixture.reset();
+      fixture.job.state.consecutiveErrors = 0;
+      await fixture.dispatch(fixture.produceThreshold());
+
+      expect(await fixture.messages(inboxKey)).toEqual([expect.stringContaining("failed")]);
+      expect(await fixture.messages(creatorKey)).toEqual([]);
+      expect(fixture.enqueueSessionEvent).not.toHaveBeenCalled();
+    },
+  ));
+
+it.each(["uncaptured"] as const satisfies readonly Binding[])(
   "records an explicit alert for a %s destination and tells the owning agent",
-  (binding) =>
+  () =>
     withNoticeFixture(
       { mode: "none", sessionKey: inboxKey },
       { after: 1, cooldownMs: 0 },
       async (fixture) => {
-        if (binding === "reset") {
-          await fixture.reset();
-        } else {
-          delete fixture.job.deliveryConversation;
-        }
+        delete fixture.job.deliveryConversation;
         fixture.job.state.consecutiveErrors = 0;
         await fixture.dispatch(fixture.produceThreshold());
 
@@ -382,6 +400,7 @@ it.each(["bound", "reset", "uncaptured"] as const satisfies readonly Binding[])(
       async (fixture) => {
         delete fixture.job.agentId;
         if (binding === "reset") {
+          // Delivery is by key: the reset conversation still receives the notice.
           await fixture.reset();
         } else if (binding === "uncaptured") {
           delete fixture.job.deliveryConversation;
@@ -389,7 +408,7 @@ it.each(["bound", "reset", "uncaptured"] as const satisfies readonly Binding[])(
         await fixture.dispatch(fixture.produceThreshold());
 
         expect(await fixture.messages(workerCreatorKey)).toEqual([]);
-        if (binding === "bound") {
+        if (binding !== "uncaptured") {
           expect(await fixture.messages(workerInboxKey)).toEqual([
             expect.stringContaining("run failures"),
           ]);
