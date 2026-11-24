@@ -192,30 +192,37 @@ describe.each([
   delivery: CronDelivery;
   failureAlert: CronStoredJob["failureAlert"];
 }>)("auto-disable safety notice for $name", ({ delivery, failureAlert }) => {
-  it.each([
-    ["threshold", "run failures"],
-    ["schedule", "schedule errors"],
-  ] as const)("commits the %s notice to the selected conversation", async (producer, words) =>
+  // Run failures never auto-disable a job (upstream #203106); only schedule errors do.
+  it("keeps a failing run enabled without a safety notice", () =>
     withNoticeFixture(delivery, failureAlert, async (fixture) => {
-      const notifications =
-        producer === "threshold" ? fixture.produceThreshold() : fixture.produceScheduleErrors();
+      const notifications = fixture.produceThreshold();
+      expect(fixture.job.state.autoDisabled).toBeUndefined();
+      expect(notifications.map(({ kind }) => kind)).not.toContain("auto-disabled");
+    }));
+
+  it("commits the schedule notice to the selected conversation", () =>
+    withNoticeFixture(delivery, failureAlert, async (fixture) => {
+      const notifications = fixture.produceScheduleErrors();
       expect(fixture.job.state.autoDisabled).toBeDefined();
       expect(notifications.map(({ kind }) => kind)).toEqual(["auto-disabled"]);
       await fixture.dispatch(notifications);
 
-      expect(await fixture.messages(inboxKey)).toEqual([expect.stringContaining(words)]);
+      expect(await fixture.messages(inboxKey)).toEqual([
+        expect.stringContaining("schedule errors"),
+      ]);
       expect(await fixture.messages(creatorKey)).toEqual([]);
       expect(fixture.enqueueSessionEvent).not.toHaveBeenCalled();
-    }),
-  );
+    }));
 
   it("commits the notice to a selected conversation that was reset after selection", () =>
     withNoticeFixture(delivery, failureAlert, async (fixture) => {
       // Delivery is by conversation key, so a reset keeps receiving the job's notices.
       await fixture.reset();
-      await fixture.dispatch(fixture.produceThreshold());
+      await fixture.dispatch(fixture.produceScheduleErrors());
 
-      expect(await fixture.messages(inboxKey)).toEqual([expect.stringContaining("run failures")]);
+      expect(await fixture.messages(inboxKey)).toEqual([
+        expect.stringContaining("schedule errors"),
+      ]);
       expect(await fixture.messages(creatorKey)).toEqual([]);
       expect(fixture.enqueueSessionEvent).not.toHaveBeenCalled();
     }));
@@ -225,12 +232,12 @@ describe.each([
     async () =>
       withNoticeFixture(delivery, failureAlert, async (fixture) => {
         delete fixture.job.deliveryConversation;
-        await fixture.dispatch(fixture.produceThreshold());
+        await fixture.dispatch(fixture.produceScheduleErrors());
 
         expect(await fixture.messages(inboxKey)).toEqual([]);
         expect(await fixture.messages(creatorKey)).toEqual([]);
         expect(fixture.enqueueSessionEvent).toHaveBeenCalledExactlyOnceWith(
-          expect.stringContaining("run failures"),
+          expect.stringContaining("schedule errors"),
           expect.objectContaining({ agentId: "main", contextKey: "cron:notice-job:auto-disabled" }),
         );
         expect(fixture.enqueueSessionEvent.mock.calls[0]?.[1]).toMatchObject({
@@ -405,18 +412,18 @@ it.each(["bound", "reset", "uncaptured"] as const satisfies readonly Binding[])(
         } else if (binding === "uncaptured") {
           delete fixture.job.deliveryConversation;
         }
-        await fixture.dispatch(fixture.produceThreshold());
+        await fixture.dispatch(fixture.produceScheduleErrors());
 
         expect(await fixture.messages(workerCreatorKey)).toEqual([]);
         if (binding !== "uncaptured") {
           expect(await fixture.messages(workerInboxKey)).toEqual([
-            expect.stringContaining("run failures"),
+            expect.stringContaining("schedule errors"),
           ]);
           expect(fixture.enqueueSessionEvent).not.toHaveBeenCalled();
         } else {
           expect(await fixture.messages(workerInboxKey)).toEqual([]);
           expect(fixture.enqueueSessionEvent).toHaveBeenCalledExactlyOnceWith(
-            expect.stringContaining("run failures"),
+            expect.stringContaining("schedule errors"),
             expect.objectContaining({
               agentId: "worker",
               sessionKey: undefined,
