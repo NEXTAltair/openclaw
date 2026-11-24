@@ -205,10 +205,9 @@ export class SubagentLifecycleController {
     ) {
       throw new Error("Subagent execution or cleanup is still settling; retry after it finishes.");
     }
-    if (
-      current.suppressCompletionDelivery !== true &&
-      current.delivery?.disposition !== "intentional_non_delivery"
-    ) {
+    // Upstream retired the `intentional_non_delivery` disposition (#204260) and reads no retired
+    // value, so only a run spawned without completion delivery records intentional non-delivery.
+    if (current.suppressCompletionDelivery !== true) {
       throw new Error(
         "Cleanup recovery requires recorded intentional non-delivery; pending delivery must not be discarded.",
       );

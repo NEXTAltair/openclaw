@@ -137,11 +137,10 @@ describe("suppressed cleanup recovery", () => {
         endedAt: 4_000,
         cleanup: "delete",
         expectsCompletionMessage: true,
-        suppressCompletionDelivery: status === "failed" ? true : undefined,
+        suppressCompletionDelivery: true,
         completion: { required: true, resultText: "retained result", capturedAt: 4_000 },
         delivery: {
           status,
-          disposition: status === "suspended" ? "intentional_non_delivery" : "retryable",
           lastError: "authority unavailable",
           ...(status === "suspended" ? { suspendedAt: 4_000 } : {}),
         },

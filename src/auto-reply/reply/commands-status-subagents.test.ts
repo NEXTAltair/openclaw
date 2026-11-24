@@ -201,14 +201,13 @@ describe("buildStatusReply execution observations", () => {
       expectsCompletionMessage: true,
       delivery: {
         status: "suspended",
-        disposition: "intentional_non_delivery",
         lastError: "store replaced",
       },
     });
     const reply = await buildStatusReplyForTest({});
     expect(reply?.text).toContain("Subagents: 0 active · 1 settlement pending");
     expect(reply?.text).toMatch(
-      /stopped worker.*1m.*finished.*delivery suspended.*intentional_non_delivery.*cleanup pending/,
+      /stopped worker.*1m.*finished.*delivery suspended.*cleanup pending/,
     );
     expect(reply?.text).not.toContain("store replaced");
   });

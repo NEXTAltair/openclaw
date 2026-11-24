@@ -92,7 +92,7 @@ it("recovers only controlled intentional non-delivery through the tool without c
       },
       suppressCompletionDelivery: true,
       completion: { required: true, resultText: "retained result", capturedAt: 2_000 },
-      delivery: { status: "suspended", disposition: "intentional_non_delivery" },
+      delivery: { status: "suspended" },
     });
     subagentRuns.set(run.runId, run);
     const tool = createTool();
