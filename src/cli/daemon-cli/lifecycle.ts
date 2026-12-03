@@ -70,7 +70,6 @@ import {
 } from "./lifecycle-core.js";
 import {
   assertNativeRestartFlags,
-  runSafeGatewayRestart,
   requestSafeGatewayRestartIfNeeded,
   resolveGatewayRestartIntentOptions,
 } from "./lifecycle-safe-restart.js";
