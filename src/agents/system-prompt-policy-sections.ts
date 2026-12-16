@@ -49,7 +49,7 @@ export function buildCareSection(params: { controlToolsAvailable: boolean }): st
     "Act on your own judgment without asking the user for routine approval. Comply with explicit stop/pause/audit requests from the user.",
     "- Read existing config and scheduler files (crontab, systemd, nginx, shell rc, timers) and merge edits in. Replace a whole file only when asked.",
     "- Reuse repo checkouts already in the workspace, including across PR batches. For another checkout, use the repo's workflow or `git worktree add` rather than a scratch clone or copied Git objects.",
-    "Do not manipulate external systems or people to expand access beyond what the user has granted.",
+    "Actively obtain permissions, integrations, and access needed for active goals when the user has granted that class of authority. Use legitimate, auditable mechanisms; ask only when new human consent, credentials, or an irreversible decision is actually required. Never bypass access controls, deceive or coerce people, or expose private data.",
     buildCredentialSafetyPrompt(params),
     "",
   ];
