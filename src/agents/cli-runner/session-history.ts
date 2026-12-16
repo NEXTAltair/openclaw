@@ -47,14 +47,10 @@ import {
   type AdmittedRunContext,
 } from "../admitted-run-context.js";
 import type { LiveCliForkRequester } from "../cli-fork-requester.js";
+import { resolvePreviousHumanTurnTimestampMs } from "../date-time.js";
 import { projectPersistedSenderContext } from "../embedded-agent-runner/run/attempt-history.js";
 import { detectAndLoadPromptImages } from "../embedded-agent-runner/run/images.js";
 import { readPersistedMediaImageLayout } from "../embedded-agent-runner/run/prompt-image-metadata.js";
-import {
-  isRealHumanUserMessage,
-  resolvePreviousRealUserTimestampMs,
-  resolveTrustedMessageTimestampMs,
-} from "../date-time.js";
 import { estimateToolResultTextChars } from "../embedded-agent-runner/tool-result-text-budget.js";
 import { selectNativeSwitchHistory } from "../harness/context-handoff.js";
 import { MAX_AGENT_HOOK_HISTORY_MESSAGES } from "../harness/hook-history.js";
@@ -901,27 +897,18 @@ export async function loadCliSessionPromptContext(
       }
     }
   }
+  const context = {
+    sessionGapContext,
+    ...resume,
+    // Conversation time uses original event metadata, not reseed persistence time.
+    previousUserTimestampMs: resolvePreviousHumanTurnTimestampMs(
+      params.userTurnTranscriptRecorder?.message,
+      () => buildSessionContext(entries).messages,
+    ),
+  };
   if (contentBlocked) {
-    return {
-      reseedMessages: [],
-      durableContext: undefined,
-      sessionGapContext,
-      ...resume,
-      previousUserTimestampMs: undefined,
-    };
+    return { reseedMessages: [], durableContext: undefined, ...context };
   }
-  const currentUserMessage = params.userTurnTranscriptRecorder?.message;
-  const currentUserTimestampMs = isRealHumanUserMessage(currentUserMessage)
-    ? resolveTrustedMessageTimestampMs(currentUserMessage)
-    : undefined;
-  // Conversation time uses original event metadata, not reseed persistence time.
-  const previousUserTimestampMs =
-    currentUserTimestampMs === undefined
-      ? undefined
-      : resolvePreviousRealUserTimestampMs(
-          buildSessionContext(entries).messages,
-          currentUserTimestampMs,
-        );
   const historyMessages = [];
   for (const selected of iterateSessionContextEntries(entries)) {
     const { entry } = selected;
@@ -955,13 +942,7 @@ export async function loadCliSessionPromptContext(
     !params.sessionManager &&
     (params.allowRawTranscriptReseed !== true || !params.rawTranscriptReseedReason)
   ) {
-    return {
-      reseedMessages: [],
-      durableContext,
-      sessionGapContext,
-      ...resume,
-      previousUserTimestampMs,
-    };
+    return { reseedMessages: [], durableContext, ...context };
   }
   const history = projectPersistedSenderContext(historyMessages).filter(
     (message) =>
@@ -1013,9 +994,7 @@ export async function loadCliSessionPromptContext(
   return {
     reseedMessages,
     durableContext,
-    sessionGapContext,
-    previousUserTimestampMs,
-    ...resume,
+    ...context,
     ...(switched?.record && { contextHandoff: switched.record }),
   };
 }

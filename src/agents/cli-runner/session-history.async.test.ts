@@ -18,6 +18,7 @@ import { sessionStoreLane } from "../../config/sessions/session-transcript-worke
 import { withSessionTranscriptWriteAssertion } from "../../config/sessions/transcript-write-context.js";
 import { WorkerTaskPool } from "../../infra/worker-task-pool.js";
 import { createUserTurnTranscriptRecorder } from "../../sessions/user-turn-transcript.js";
+import type { PersistedUserTurnMessage } from "../../sessions/user-turn-transcript.types.js";
 import { createDeferredCore } from "../../shared/deferred.js";
 import { recordOpenClawAgentDatabaseOpenFailure } from "../../state/openclaw-agent-db-lifecycle.js";
 import {
@@ -435,12 +436,13 @@ it.each(["full", "bounded", "cli"] as const)(
 it("keeps original event time separate from CLI reseed persistence time", async () => {
   const manager = SessionManager.inMemory();
   await manager.appendMessageAsync({ role: "user", content: "prior human", timestamp: 1000 });
-  await manager.appendMessageAsync({
+  const wake: PersistedUserTurnMessage = {
     role: "user",
     content: "internal wake",
     timestamp: 2000,
     provenance: { kind: "internal_system" },
-  });
+  };
+  await manager.appendMessageAsync(wake);
   const before = structuredClone(manager.getEntries());
   const result = await loadCliSessionPromptContext({
     sessionManager: manager,
