@@ -57,3 +57,40 @@ export async function withCodexAppServerAcquireDeadline<T>(
     () => new CodexAppServerStartupError("aborted", "codex app-server initialize aborted"),
   );
 }
+
+/** Keep caller cancellation distinct from a failed binary, even after authority returns. */
+export function trackCodexStartupCaller(params: {
+  assertCurrent?: () => void;
+  assertCurrentAsync?: () => Promise<void>;
+}) {
+  let rejected = false;
+  return {
+    assertCurrent() {
+      try {
+        params.assertCurrent?.();
+      } catch (error) {
+        rejected = true;
+        throw error;
+      }
+    },
+    async assertCurrentAsync() {
+      try {
+        await params.assertCurrentAsync?.();
+      } catch (error) {
+        rejected = true;
+        throw error;
+      }
+    },
+    canFallback() {
+      if (rejected) {
+        return false;
+      }
+      try {
+        params.assertCurrent?.();
+        return true;
+      } catch {
+        return false;
+      }
+    },
+  };
+}

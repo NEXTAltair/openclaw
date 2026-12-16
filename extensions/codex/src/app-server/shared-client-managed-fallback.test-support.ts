@@ -202,6 +202,48 @@ export function registerSharedClientManagedFallbackTests(params: {
       await clearSharedCodexAppServerClientAndWait({ exitTimeoutMs: 25, forceKillDelayMs: 5 });
     });
 
+    // A caller whose authority lapses only briefly (for example an activity
+    // recap during a session-store write) cancels its own start; it is not
+    // evidence that the installed binary cannot start.
+    it.each(["assertCurrent", "assertCurrentAsync"] as const)(
+      "keeps the installed binary when a transient %s cancels the caller's start",
+      async (check) => {
+        const callerCancelled = new Error("Activity recap lifecycle or utility model changed");
+        let stale = false;
+        const assertion = () => {
+          if (stale) {
+            stale = false;
+            throw callerCancelled;
+          }
+        };
+        const startSpy = vi
+          .spyOn(CodexAppServerClient, "start")
+          .mockImplementationOnce(async (_options, assertCurrent) => {
+            stale = true;
+            await assertCurrent?.();
+            throw new Error("unreachable: caller check must reject first");
+          })
+          .mockRejectedValue(new Error("unexpected bundled startup"));
+
+        await expect(
+          createIsolatedCodexAppServerClient({
+            startOptions: selectInstalledCodex(),
+            timeoutMs: 1_000,
+            ...(check === "assertCurrent"
+              ? { assertCurrent: assertion }
+              : { assertCurrentAsync: async () => assertion() }),
+          }),
+        ).rejects.toBe(callerCancelled);
+
+        expect(startSpy).toHaveBeenCalledOnce();
+        expect(params.warn).not.toHaveBeenCalledWith(expect.stringContaining("failed to start"));
+        expect(installedState.selected?.command).toBe(installedCommand);
+        await expect(installedState.selection).resolves.toMatchObject({
+          command: installedCommand,
+        });
+      },
+    );
+
     it.each(["this startup", "another startup"] as const)(
       "shares pending bundled fallback after %s rejects the installed binary",
       async (rejector) => {

@@ -33,6 +33,7 @@ import {
   recordCodexAppServerAuthHandoff,
 } from "./client-runtime.js";
 import {
+  trackCodexStartupCaller,
   resolveRemainingAcquireTimeout,
   withCodexWebSocketOpenRetry,
   withCodexAppServerAcquireDeadline,
@@ -655,18 +656,15 @@ async function startInitializedCodexAppServerClientOnce(
     );
   };
   const startOptionsCandidates = resolveManagedFallbackStartOptions(params.startOptions);
+  const caller = trackCodexStartupCaller(params);
   const yieldInstalledCodex = (index: number, command: string, error: unknown) => {
     if (
       params.startOptions.commandSource !== "resolved-managed" ||
       index + 1 >= startOptionsCandidates.length ||
       readInstalledCodexAppServerStatus(command) === undefined ||
-      abandonSignal.aborted
+      abandonSignal.aborted ||
+      !caller.canFallback()
     ) {
-      return false;
-    }
-    try {
-      params.assertCurrent?.();
-    } catch {
       return false;
     }
     const ownsFallback = params.onManagedFallback?.(startOptionsCandidates[index + 1]!) ?? true;
@@ -683,7 +681,7 @@ async function startInitializedCodexAppServerClientOnce(
       params.desktopGeneration ??
       (desktopCommand ? await waitForStartup(waitForCodexDesktopGeneration) : undefined);
     const assertStartupCurrent = () => {
-      params.assertCurrent?.();
+      caller.assertCurrent();
       if (abandonSignal.aborted) {
         throw new CodexAppServerStartupError("aborted", "codex app-server initialize aborted");
       }
@@ -749,7 +747,7 @@ async function startInitializedCodexAppServerClientOnce(
       client = await waitForStartup(() => {
         starting = CodexAppServerClient.start(startOptions, async () => {
           try {
-            await params.assertCurrentAsync?.();
+            await caller.assertCurrentAsync();
             assertStartupCurrent();
           } catch (error) {
             startupSuperseded = true;
