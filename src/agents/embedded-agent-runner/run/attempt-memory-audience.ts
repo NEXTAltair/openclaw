@@ -8,7 +8,6 @@ import {
   resolveMemoryAudienceFromEntry,
 } from "../../../plugins/memory-audience.js";
 import type { MemoryAudience } from "../../../plugins/memory-provider-types.js";
-import { resolveLoadedMemoryProviderKind } from "../../../plugins/memory-state.js";
 import type { AdmittedRunContext } from "../../admitted-run-context.js";
 import { log } from "../logger.js";
 
@@ -37,7 +36,7 @@ export async function resolveEmbeddedAttemptMemoryAudience(params: {
     assertMemoryAudienceSession(run.memoryAudience, params.sessionKey);
     return { memoryAudience: run.memoryAudience, release: retainedAudience };
   }
-  if (!params.admission || resolveLoadedMemoryProviderKind(run.config ?? {}) !== "native") {
+  if (!params.admission) {
     return { release: retainedAudience };
   }
   const resolution = await resolveMemoryAudienceFromEntry(

@@ -30,8 +30,31 @@ vi.mock("../config/sessions/session-entry-read-runtime.js", async (importOrigina
       fakeSessionOwner.rows.get(sessionKey),
   };
 });
-// mock-isolation: a native provider is loaded without activating a real plugin.
-vi.mock("../plugins/memory-state.js", () => ({ resolveLoadedMemoryProviderKind: () => "native" }));
+const profiles = vi.hoisted(() => ({ revoked: new Set<string>() }));
+vi.mock("../state/user-profile-list.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../state/user-profile-list.js")>()),
+  captureResidentUserProfileAccess: (profileId: string) => {
+    const assertCurrent = () => {
+      if (profiles.revoked.has(profileId)) {
+        throw new Error("profile revoked");
+      }
+    };
+    return {
+      assertCurrent,
+      readCurrentFacts: () => {
+        assertCurrent();
+        return {
+          profileId,
+          emails: [],
+          assignedRole: null,
+          githubLogin: null,
+          openclawIdAccountIds: [],
+        };
+      },
+    };
+  },
+}));
+
 const { fakeSessionOwner } = await import("../plugins/memory-audience.test-support.js");
 const { bindMemoryProvider } = await import("../plugins/memory-provider-adapter.js");
 const { resolveEmbeddedAttemptMemoryAudience } =

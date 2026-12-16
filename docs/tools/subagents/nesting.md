@@ -139,9 +139,8 @@ A reset or removal of any recorded parent invalidates an already captured
 audience, so the next protected provider or tool operation fails its audience
 currency check. The child's next turn resolves a new audience. When a parent was
 removed, recreated, or assigned to another owner after the spawn, later turns of
-that child receive no memory audience, and with a native memory provider the
-Gateway log warns that the child's lineage is stale and that it must be respawned
-from a current session. Legacy children without the complete lineage stamps
+that child receive no memory audience, and the Gateway log warns that the child's
+lineage is stale and that it must be respawned from a current session. Legacy children without the complete lineage stamps
 receive no inherited memory audience: their turns run without private or
 conversation memory, and the Gateway log warns that the session predates memory
 lineage receipts and must be respawned from its parent.
