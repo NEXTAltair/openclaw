@@ -97,7 +97,11 @@ export async function resolveActiveRecallForRun(
 ): Promise<ActiveRecallResult> {
   const existing = activeRecallRuns.get(runId);
   if (existing?.timeoutCleanup) {
-    await Promise.allSettled([existing.promise, existing.timeoutCleanup]);
+    const [settled] = await Promise.allSettled([existing.promise]);
+    if (settled.status === "fulfilled") {
+      return settled.value;
+    }
+    await existing.timeoutCleanup;
     if (activeRecallRuns.get(runId) === existing) {
       activeRecallRuns.delete(runId);
     }
@@ -111,7 +115,8 @@ export async function resolveActiveRecallForRun(
     promise: Promise.resolve().then(() =>
       start((cleanup) => {
         entry.timeoutCleanup = cleanup;
-        void Promise.allSettled([entry.promise, cleanup]).then(() => {
+        void entry.promise.catch(async () => {
+          await cleanup;
           if (activeRecallRuns.get(runId) === entry) {
             activeRecallRuns.delete(runId);
           }
