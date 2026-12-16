@@ -371,7 +371,10 @@ async function resolveBootstrapFiles(
     workspaceSetupCompleted,
     params.workspaceDir,
   );
-  const bootstrapFiles = params.contextMode === "lightweight" ? [] : sessionFiles;
+  const bootstrapFiles =
+    params.contextMode === "lightweight"
+      ? sessionFiles.filter((file) => file.name === "SOUL.md" || file.name === "IDENTITY.md")
+      : sessionFiles;
 
   let hooked = bootstrapFiles;
   if (hooks === "registered") {

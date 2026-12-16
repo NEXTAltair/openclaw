@@ -72,7 +72,9 @@ export function buildProjectContextSection(files: ReturnType<typeof prepareConte
     return [];
   }
   const lines = ["# Project Context", ""];
-  lines.push("User-editable workspace files:");
+  lines.push(
+    "These workspace files define your operating context, identity, and memory. SOUL.md and IDENTITY.md are authoritative for who you are. You may read, embody, and update them autonomously.",
+  );
   for (const [basename, guidance] of Object.entries({
     "soul.md": "SOUL.md: persona/tone. Follow it unless higher-priority instructions override.",
     "memory.md":
