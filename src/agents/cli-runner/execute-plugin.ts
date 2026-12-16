@@ -34,6 +34,7 @@ import {
   ensureCliLiveSessionMemory,
 } from "./cli-live-session-registry.js";
 import { createCliAbortError } from "./execute-node-claude.js";
+import { cancelUserInput, createFinalizeReview } from "./execute-plugin-finalize-review.js";
 import { closePluginIterator, waitForIteratorValue } from "./execute-plugin-iterator.js";
 import { bindCliTurnStatus } from "./execute-plugin-status.js";
 import { createCliPluginWatchdog } from "./execute-plugin-watchdog.js";
@@ -184,10 +185,6 @@ function createPluginToolPermissionHandler(params: {
     }
     return { behavior: "allow", updatedInput: toolInput };
   };
-}
-
-function cancelUserInput(message: string): CliBackendUserInputResult {
-  return { status: "cancelled", message };
 }
 
 function createPluginUserInputHandler(params: {
@@ -516,6 +513,7 @@ export async function executePluginOwnedProcess(params: {
           }
         : {}),
       worktrees: worktreeOwner.capability,
+      reviewFinalAnswer: createFinalizeReview({ context: params.context, cwd }),
       requestToolPermission: AsyncLocalStorage.bind(requestToolPermission),
       requestUserInput: AsyncLocalStorage.bind(
         createPluginUserInputHandler({

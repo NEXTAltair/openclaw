@@ -754,6 +754,36 @@ describe("Claude native stdio boundary", () => {
     expect(context.requestToolPermission).not.toHaveBeenCalled();
   });
 
+  it.each([
+    [
+      "stop-review",
+      { action: "revise", reason: "check it" },
+      { decision: "block", reason: "check it" },
+    ],
+    ["stop-review-active", { action: "continue" }, {}],
+  ] as const)(
+    "answers native Stop from host finalize review (%s)",
+    async (scenario, outcome, expected) => {
+      const reviewFinalAnswer = vi.fn(async () => outcome);
+      const context = await createContext(scenario, { reviewFinalAnswer });
+      const detail = await runDetail(context);
+      expect(detail.stopDecision).toEqual(expected);
+      expect(reviewFinalAnswer).toHaveBeenCalledWith({
+        lastAssistantMessage: "draft answer",
+        stopHookActive: scenario === "stop-review-active",
+      });
+    },
+  );
+
+  it("lets native stop when finalize review is absent or fails", async () => {
+    expect((await runDetail(await createContext("stop-review"))).stopDecision).toEqual({});
+    const reviewFinalAnswer = vi.fn(async () => {
+      throw new Error("review failed");
+    });
+    const context = await createContext("stop-review", { reviewFinalAnswer });
+    expect((await runDetail(context)).stopDecision).toEqual({});
+  });
+
   it("ignores replayed records until the current input UUID starts", async () => {
     const context = await createContext("input-lifecycle", {
       requestToolPermission: permission(allowInput),

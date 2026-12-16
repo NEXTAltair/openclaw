@@ -196,6 +196,10 @@ for await (const line of createInterface({ input: process.stdin })) {
       system("fixture_shutdown", { pid: process.pid, descendantPid: shutdownDescendant });
       continue;
     }
+    if (scenario.startsWith("stop-review")) {
+      hook("stop-review", "Stop", { stop_hook_active: scenario.endsWith("-active"), last_assistant_message: "draft answer" });
+      continue;
+    }
     if (scenario === "mcp-elicitation") {
       request("elicitation", { subtype: "elicitation", mcp_server_name: "fixture",
         message: "Choose a fixture option", requested_schema: { type: "object" } });
@@ -463,6 +467,8 @@ for await (const line of createInterface({ input: process.stdin })) {
         content: [{ type: "text", text: "Stopped Bash final answer" }] } });
       nativeResult(JSON.stringify({ pid: process.pid, turn, user, stoppedBashFinal: true }),
         { num_turns: 4, stop_reason: "end_turn", terminal_reason: "completed" });
+    } else if (id === "stop-review") {
+      result({ stopDecision: response });
     } else if (id === "elicitation") {
       result({ elicitation: response });
     } else if (id.startsWith("prior-")) {

@@ -19,6 +19,9 @@ import { isFailedClaudeResult } from "./cli-output.js";
 import type { ClaudeCliSecretInput } from "./cli-process.js";
 import { prepareClaudeCliTransportArgs } from "./cli-runtime-args.js";
 import * as promptHooks from "./cli-runtime-prompt-context.js";
+import { reviewClaudeStop } from "./cli-runtime-stop.js";
+import type { ClaudeCliExecuteContext } from "./cli-runtime-stop.js";
+export type { ClaudeCliExecuteContext } from "./cli-runtime-stop.js";
 import { createClaudeTurnStatus } from "./cli-runtime-status.js";
 import * as tasks from "./cli-runtime-tasks.js";
 import { createClaudeCliTransport } from "./cli-transport.js";
@@ -26,9 +29,6 @@ import { createClaudeCliUserInputAuthorizer } from "./cli-user-input.js";
 
 const IDLE_TIMEOUT_MS = 10 * 60 * 1_000;
 
-export type ClaudeCliExecuteContext = CliBackendExecuteContextV2 & {
-  prepareCredentialUse?: () => Promise<void>;
-};
 type ClaudeCliTurn = {
   context: ClaudeCliExecuteContext;
   controller: AbortController;
@@ -281,6 +281,9 @@ async function handleRequest(
           : { permissionDecisionReason: decision.message }),
       },
     };
+  }
+  if (request.callback_id === "Stop" && input.hook_event_name === "Stop") {
+    return reviewClaudeStop(turn?.context.reviewFinalAnswer, input, signal);
   }
   throw new Error("Unknown Claude CLI hook callback.");
 }
@@ -738,6 +741,7 @@ function startSessionTransport(
         hooks: {
           UserPromptSubmit: [{ hookCallbackIds: promptHooks.PROMPT_CONTEXT_HOOK_IDS }],
           PreToolUse: [{ hookCallbackIds: ["PreToolUse"] }],
+          Stop: [{ hookCallbackIds: ["Stop"] }],
           WorktreeCreate: [{ hookCallbackIds: ["WorktreeCreate"] }],
           WorktreeRemove: [{ hookCallbackIds: ["WorktreeRemove"] }],
         },
