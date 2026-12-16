@@ -21,6 +21,7 @@ import { resolveSessionWorkStartBlock } from "../../config/sessions/session-work
 import type { SessionEntry } from "../../config/sessions/types.js";
 import type { OpenClawConfig } from "../../config/types.openclaw.js";
 import { parseAgentSessionKey } from "../../routing/session-key.js";
+import { isCronSessionKey } from "../../sessions/session-key-utils.js";
 import { resolveCarriedCronModelSelection } from "./session-carried-model.js";
 
 const FRESH_CRON_CARRIED_PREFERENCE_FIELDS = [
@@ -266,6 +267,11 @@ export function resolveCronSession(
     : undefined;
   const sessionEntry: SessionEntry = {
     ...baseEntry,
+    // Sidebar placement belongs to the execution row, not its source conversation
+    // or transcript generation. Fresh runs must not erase a manual assignment.
+    category:
+      targetEntry?.category ??
+      (isCronSessionKey(params.sessionKey) ? params.cfg.cron?.sessionGroup : undefined),
     skillLibrarySelections: structuredClone(
       targetEntry?.skillLibrarySelections ??
         params.skillLibrarySelections ??
