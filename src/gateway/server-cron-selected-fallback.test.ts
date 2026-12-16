@@ -10,6 +10,7 @@ import {
   runEventFixture,
   startEmbeddedTurn,
 } from "../auto-reply/reply/session-event.test-support.js";
+import * as messageRuntime from "../channels/message/runtime.js";
 import { replaceSessionEntry } from "../config/sessions/session-accessor.js";
 import { makeCronJob } from "../cron/delivery.test-helpers.js";
 import { cronNotificationJob } from "../cron/service/notification-intents.js";
@@ -62,13 +63,21 @@ it.for([
         ok: true,
         delivered: true,
       });
+      // The notice itself is posted to the owner conversation before its turn; only an
+      // unselected job may also send it to that conversation's remembered channel.
+      const noticeSend = vi.spyOn(messageRuntime, "sendDurableMessageBatchCore");
       const enqueue = sessionEvents.enqueueSessionEventForHost;
       const receipts: ReturnType<typeof enqueue>[] = [];
+      let receiptObserved!: () => void;
+      const firstReceipt = new Promise<void>((resolve) => {
+        receiptObserved = resolve;
+      });
       const observed = vi
         .spyOn(sessionEvents, "enqueueSessionEventForHost")
         .mockImplementation((text, options) => {
           const receipt = enqueue(text, options);
           receipts.push(receipt);
+          receiptObserved();
           return receipt;
         });
       try {
@@ -90,7 +99,20 @@ it.for([
               : { mode: "none" },
           }),
         );
-        await enqueueCronNotification(service, job, "Automation needs attention", kind, {});
+        await enqueueCronNotification(
+          service,
+          kind === "auto-disabled"
+            ? { kind, job, text: "Automation needs attention", atMs: Date.now() }
+            : {
+                kind,
+                job,
+                payload: { text: "Automation needs attention" },
+                route: { channel: "last", mode: "announce", alternateRoute: false },
+              },
+          {},
+        );
+        // Admission captures the notice target asynchronously before it enqueues the turn.
+        await withinTest(firstReceipt, signal);
         expect(receipts).toHaveLength(1);
         const receipt = receipts[0]!;
         await expect(receipt.accepted).resolves.toEqual({ ok: true });
@@ -102,6 +124,7 @@ it.for([
           summary: marker,
         });
         expect(external).toHaveBeenCalledTimes(selected ? 0 : 1);
+        expect(noticeSend).toHaveBeenCalledTimes(selected ? 0 : 1);
         expect(peekSystemEventEntries(sessionKey)).toEqual([]);
         expect(vi.mocked(runEmbeddedAgent)).toHaveBeenCalledOnce();
       } finally {
@@ -111,6 +134,7 @@ it.for([
         await Promise.allSettled(receipts.map((receipt) => receipt.settled));
         observed.mockRestore();
         external.mockRestore();
+        noticeSend.mockRestore();
       }
     });
   },

@@ -676,7 +676,7 @@ function maybeEmitFailureAlert(
       const accessHint = keyHint ?? accountHint ?? login?.hint;
       params.deferredNotifications.push({
         kind: "auto-disabled",
-        atMs: state.deps.nowMs(),
+        atMs: params.runAtMs,
         skipRepairAfterPost: true,
         job: cronNotificationJob(params.job),
         text: (params.terminalAuthRecovery !== undefined || params.errorReason === "auth_permanent"
@@ -788,7 +788,7 @@ function maybeEmitFailureAlert(
   if (ownerConversation && isSignInFailure(params.errorReason) && !plainOnly) {
     params.deferredNotifications.push({
       kind: "auto-disabled",
-      atMs: state.deps.nowMs(),
+      atMs: params.runAtMs,
       skipRepairAfterPost: true,
       job,
       text: alert.payload.text ?? "",
