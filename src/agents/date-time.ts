@@ -1,10 +1,13 @@
 import { execFileSync } from "node:child_process";
 import { resolveDateTimestampMs } from "@openclaw/normalization-core/number-coercion";
 import { asOptionalRecord } from "@openclaw/normalization-core/record-coerce";
-import type { PersistedUserTurnMessage } from "../sessions/user-turn-input.types.js";
-import { formatZonedTimestamp, resolveReportedTimeZone } from "../infra/format-time/format-datetime.js";
+import {
+  formatZonedTimestamp,
+  resolveReportedTimeZone,
+} from "../infra/format-time/format-datetime.js";
 import { formatDurationCompact } from "../infra/format-time/format-duration.js";
 import { normalizeInputProvenance } from "../sessions/input-provenance.js";
+import type { PersistedUserTurnMessage } from "../sessions/user-turn-input.types.js";
 
 type ResolvedTimeFormat = "12" | "24";
 
@@ -86,10 +89,7 @@ export type TemporalContextSnapshotParams = {
 
 /** Read a trusted timestamp field without inspecting message content. */
 export function resolveTrustedMessageTimestampMs(message: unknown): number | undefined {
-  if (!message || typeof message !== "object") {
-    return undefined;
-  }
-  const timestamp = (message as { timestamp?: unknown }).timestamp;
+  const timestamp = asOptionalRecord(message)?.timestamp;
   // Agent transcript timestamps are milliseconds, unlike raw connector timestamps.
   return typeof timestamp === "number" && Number.isFinite(new Date(timestamp).getTime())
     ? timestamp
@@ -98,12 +98,9 @@ export function resolveTrustedMessageTimestampMs(message: unknown): number | und
 
 /** True only for user-role messages eligible to establish human conversation time. */
 export function isRealHumanUserMessage(message: unknown): boolean {
-  if (!message || typeof message !== "object") {
-    return false;
-  }
-  const record = message as Record<string, unknown>;
+  const record = asOptionalRecord(message);
   if (
-    record.role !== "user" ||
+    record?.role !== "user" ||
     record.display === false ||
     record.excludeFromContext === true ||
     Boolean(record.operatorMessage)
@@ -204,7 +201,9 @@ export function buildTemporalContextText(params: TemporalContextSnapshotParams):
     TEMPORAL_CONTEXT_HEADING,
     `Current date: ${formatDateStamp(arrival?.timestamp ?? observationTimestampMs, userTimezone)}`,
     `Time zone: ${userTimezone}`,
-    ...(arrival ? ["This is the sender's date at message arrival. Interpret relative dates from this day."] : []),
+    ...(arrival
+      ? ["This is the sender's date at message arrival. Interpret relative dates from this day."]
+      : []),
     ...(observationTime ? [`Current time: ${observationTime} (observation clock)`] : []),
     `Current user message: ${currentUserTime ? `${currentUserTime} (event time)` : "unavailable (not a human turn or missing/invalid timestamp)"}`,
     ...(currentUserTimestampMs !== undefined

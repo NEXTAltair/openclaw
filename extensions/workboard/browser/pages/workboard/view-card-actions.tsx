@@ -321,6 +321,7 @@ export function useWorkboardStartBlock(
         const timer = setTimeout(() => setNow(Date.now()), Math.min(delay, 2_147_483_647));
         return () => clearTimeout(timer);
       }
+      return undefined;
     },
   );
   return createMemo(() => workboardStartBlockReason(card(), mode(), now()));

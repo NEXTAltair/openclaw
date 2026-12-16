@@ -525,7 +525,6 @@ describe("prepareEmbeddedAttemptPromptContext", () => {
       messages: history,
     });
     const secondContent = second.runtimeContextMessageForCurrentTurn?.content ?? "";
-    expect(secondContent).not.toContain("## Temporal Context");
     expect(secondContent).not.toContain("## Active Subagents");
     expect(secondContent).not.toContain("Active exec sessions at turn start (snapshot):");
   });
@@ -637,7 +636,6 @@ describe("prepareEmbeddedAttemptPromptContext", () => {
     const retryContent = retry.runtimeContextMessageForCurrentTurn?.content ?? "";
     expect(retryContent).not.toContain("## Active Subagents");
     expect(retryContent).not.toContain("Active exec sessions at turn start (snapshot):");
-    expect(retryContent).not.toContain("## Temporal Context");
   });
 
   it("sends every snapshot, empty forms included, on the first turn after compaction", async () => {

@@ -3,10 +3,7 @@ import type { CliBackendUserInputResult } from "../../plugins/cli-backend.types.
 import { runAgentHarnessBeforeAgentFinalizeHook } from "../harness/lifecycle-hook-helpers.js";
 import type { PreparedCliRunContext } from "./types.js";
 
-function makeFinalizeReview(params: {
-  context: PreparedCliRunContext;
-  cwd: string;
-}) {
+function makeFinalizeReview(params: { context: PreparedCliRunContext; cwd: string }) {
   const run = params.context.params;
   return AsyncLocalStorage.bind(
     async (request: { lastAssistantMessage?: string; stopHookActive: boolean }) => {

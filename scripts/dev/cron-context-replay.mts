@@ -200,7 +200,6 @@ export function anonymizeParentRow(
     ...(row.lifecycleRevision
       ? { lifecycleRevision: row.lifecycleRevision === link?.lifecycleRevision ? "rev-1" : "rev-2" }
       : {}),
-    archived: row.archived,
     sandboxRequired: row.sandboxRequired,
     ...(row.workspaceDir ? { workspaceDir: "/work/parent" } : {}),
     ...(row.cwd ? { cwd: row.cwd === row.worktree?.path ? worktreePath : "/work/parent/cwd" } : {}),

@@ -1,4 +1,5 @@
 import { setImmediate as nextTurn, setTimeout as delay } from "node:timers/promises";
+import { expectDefined } from "@openclaw/normalization-core";
 import type { ReceiverEvent } from "@slack/bolt";
 import type { WebClientOptions } from "@slack/web-api";
 import { closeOpenClawStateDatabaseForTest } from "openclaw/plugin-sdk/channel-ingress-test-runtime";
@@ -142,14 +143,18 @@ describe("Slack durable ingress", () => {
     await withQueue(async (queue) => {
       const abort = new AbortController();
       const routed = createDeferred<void>();
-      let lifecycle: ReturnType<typeof resolveSlackIngressTurnLifecycle>;
+      const turn: { lifecycle?: ReturnType<typeof resolveSlackIngressTurnLifecycle> } = {};
       const { app, ingress, receive } = attachBoltIngress(queue, { abortSignal: abort.signal });
       vi.spyOn(app, "processEvent").mockImplementation(async (event: ReceiverEvent) => {
-        lifecycle = resolveSlackIngressTurnLifecycle(event.customProperties);
-        await lifecycle?.onSessionRouted?.("agent:main:slack:shared-session");
+        turn.lifecycle = resolveSlackIngressTurnLifecycle(event.customProperties);
+        await turn.lifecycle?.onSessionRouted?.("agent:main:slack:shared-session");
         routed.resolve();
         await new Promise<void>((resolve) => {
-          lifecycle!.abortSignal.addEventListener("abort", () => resolve(), { once: true });
+          expectDefined(turn.lifecycle?.abortSignal, "routed abort signal").addEventListener(
+            "abort",
+            () => resolve(),
+            { once: true },
+          );
         });
         // The reply dispatcher reports an aborted/skipped turn by returning normally.
       });
@@ -162,7 +167,7 @@ describe("Slack durable ingress", () => {
         expect((await queue.listPending()).map((entry) => entry.id)).toEqual(["Ev-aborted-routed"]);
       } finally {
         abort.abort();
-        await lifecycle?.onCancelled?.();
+        await turn.lifecycle?.onCancelled?.();
         await ingress.stop();
       }
     });

@@ -161,14 +161,17 @@ it.each([
     const { container } = renderDetails(createWorkboardCard(overrides));
     const automatic = expectDefined(
       container.querySelector<HTMLButtonElement>(".workboard-card__start--autonomous"),
+      "automatic start",
     );
     expect(automatic.disabled).toBe(true);
     expect(automatic.title).toContain(reason);
     expect(container.textContent).toContain(reason);
     expect(container.textContent).toContain("Opening a manual session clears the schedule");
     expect(
-      expectDefined(container.querySelector<HTMLButtonElement>(".workboard-card__start--manual"))
-        .disabled,
+      expectDefined(
+        container.querySelector<HTMLButtonElement>(".workboard-card__start--manual"),
+        "manual start",
+      ).disabled,
     ).toBe(false);
   },
 );

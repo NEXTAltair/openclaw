@@ -8,17 +8,10 @@ import {
 } from "./service.pr-automation.test-support.js";
 import { expectDefined } from "@openclaw/normalization-core";
 import { expect, it, onTestFinished, vi } from "vitest";
-import { commandResult } from "../agents/github-identity.test-support.js";
-import { git as fixtureGit } from "../agents/worktrees/git-fixture.test-support.js";
-import * as publicationTransport from "../gateway/github-publication-git-transport.js";
-import { readPublicationCommit } from "../gateway/github-publication-git.test-support.js";
-import { readGitHubPublicationRequestAsync } from "../gateway/github-publication-store-async.js";
 import { createGitHubPublicationCoordinator } from "../gateway/github-publication.js";
 import { SESSION_ID } from "../gateway/server-methods/requester-cron-authority.test-support.js";
 import { sessionMutationHandlers } from "../gateway/server-methods/sessions-mutations.js";
 import { createWorkerSessionPlacementStore } from "../gateway/worker-environments/placement-store.js";
-import { readGitHubPublicationSessionLifecycleInWorker } from "../state/github-publication-session-lifecycles.js";
-import { setCanonicalUserProfileRole } from "../state/user-profile-writes.js";
 import { runEmbeddedAgentMock } from "./isolated-agent/run.test-harness.js";
 const patchSession = expectDefined(sessionMutationHandlers["sessions.patch"], "sessions.patch");
 

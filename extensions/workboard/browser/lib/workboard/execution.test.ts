@@ -90,7 +90,10 @@ describe("Workboard native execution", () => {
       state.loaded = true;
       state.cards = [card];
       const client = createWorkboardTestClient({
-        "workboard.cards.start": { card: { ...card, sessionKey: "agent:main:dashboard:new" } },
+        "workboard.cards.start": {
+          card: { ...card, sessionKey: "agent:main:dashboard:new" },
+          sessionKey: "agent:main:dashboard:new",
+        },
       });
       expect(await startWorkboardCard({ host, client, card })).toBe(
         linked ? null : "agent:main:dashboard:new",

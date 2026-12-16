@@ -363,7 +363,7 @@ describe("runCronIsolatedAgentTurn session identity", () => {
     try {
       const result = await runSessionTurn(cfg, sessionJob());
       expect(result.status, result.status === "error" ? result.error : undefined).toBe("ok");
-      expect(h.runEmbeddedAgentMock).toHaveBeenCalledOnce();
+      expect(vi.mocked(runEmbeddedAgent)).toHaveBeenCalledOnce();
       expect(warn).toHaveBeenCalledWith(expect.stringContaining("catalog unavailable"));
       expect(loadSessionEntry({ storePath, sessionKey: "agent:main:cron:job-1" })?.category).toBe(
         "Automations",

@@ -277,7 +277,9 @@ describe("dispatchGatewayCronFinishedNotifications", () => {
       resolveCronAgent: () => ({ agentId: "main", cfg: {} }),
       logger: { warn: vi.fn() },
     });
-    await new Promise((resolve) => setTimeout(resolve, 25));
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 25);
+    });
     expect(mocks.commitCronConversationResult).not.toHaveBeenCalled();
   });
 

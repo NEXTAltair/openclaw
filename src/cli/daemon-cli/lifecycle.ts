@@ -455,7 +455,10 @@ export async function runDaemonRestart(opts: DaemonLifecycleOptions = {}): Promi
     assertGatewayServiceActionAllowed("restart", "restart the gateway");
   }
   assertNativeRestartFlags(opts);
-  const safeRestart = await requestSafeGatewayRestartIfNeeded(opts, process.env);
+  const safeRestart =
+    opts.safe && isGatewayExternallySupervised()
+      ? undefined
+      : await requestSafeGatewayRestartIfNeeded(opts, process.env);
   if (safeRestart !== undefined) {
     return safeRestart;
   }

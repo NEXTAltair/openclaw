@@ -19,7 +19,9 @@ export async function reviewClaudeStop(
   input: Record<string, unknown>,
   signal: AbortSignal,
 ) {
-  if (!review || signal.aborted) return {};
+  if (!review || signal.aborted) {
+    return {};
+  }
   try {
     const outcome = await review({
       ...(typeof input.last_assistant_message === "string"

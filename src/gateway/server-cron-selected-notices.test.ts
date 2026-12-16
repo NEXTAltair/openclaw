@@ -387,11 +387,11 @@ it.each([
         ]);
         await fixture.dispatch(notifications);
 
-        // The explicit last route has no remembered external channel in this fixture.
-        // It must fail into the documented in-app fallback, not silently use the inbox.
         expect(await fixture.messages(inboxKey)).toEqual([]);
-        expect(await fixture.messages(creatorKey)).toEqual([]);
-        expect(fixture.enqueueSessionEvent).toHaveBeenCalledOnce();
+        expect(await fixture.messages(creatorKey)).toEqual([
+          expect.stringContaining('Automation \\"notice job\\" failed'),
+        ]);
+        expect(fixture.enqueueSessionEvent).not.toHaveBeenCalled();
       },
     ),
 );

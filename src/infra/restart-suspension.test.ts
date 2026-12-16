@@ -10,11 +10,11 @@ import {
   tryBeginGatewayRootWorkAdmission,
   tryBeginGatewaySuspendAdmission,
 } from "../process/gateway-work-admission.js";
-import { AsyncWorkScope, getAsyncWorkSignal } from "../shared/async-work-scope.js";
 import {
   beginSessionEffect,
   getSessionControllerWorkCount,
 } from "../sessions/session-controller.lifecycle.js";
+import { AsyncWorkScope, getAsyncWorkSignal } from "../shared/async-work-scope.js";
 import {
   getGatewaySuspendStatus,
   prepareGatewaySuspend,

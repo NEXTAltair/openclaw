@@ -438,7 +438,7 @@ export function createSlackDurableIngress(
           // unadopted routed claim must reopen before the old monitor retires.
           await lifecycle.onCancelled?.();
           settleTurn();
-          return;
+          return undefined;
         }
         if (adoptOnCompletion) {
           await routedLifecycle.onAdopted();
