@@ -274,3 +274,21 @@ it("records deferred model preparation and continues with a healthy agent", asyn
     expect(result.frames.map((frame) => frame.agentId)).toEqual(["beta"]);
   });
 });
+
+it("inspects a model that only the account's live list serves instead of warning", async () => {
+  await withOpenClawTestState({}, async (state) => {
+    resolveModelAsync.mockResolvedValue({
+      error: "Unknown model: openai/gpt-live-only. Run `openclaw models list --refresh`.",
+    });
+    const cfg: OpenClawConfig = { agents: { defaults: { model: "openai/gpt-live-only" } } };
+    const result = await prepareDoctorToolSchemaFrames(cfg, { mode: "doctor", env: state.env });
+    expect(result.findings).toEqual([]);
+    expect(result.frames).toEqual([
+      expect.objectContaining({
+        agentId: "main",
+        modelRef: { provider: "openai", model: "gpt-live-only" },
+        model: expect.objectContaining({ provider: "openai", id: "gpt-live-only" }),
+      }),
+    ]);
+  });
+});

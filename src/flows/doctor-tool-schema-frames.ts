@@ -73,31 +73,9 @@ export async function prepareDoctorToolSchemaFrames(
       if (!modelRef) {
         return;
       }
-      let model: ProviderRuntimeModel;
-      if (standalone) {
-        const { resolveModelAsync } = await import("../agents/embedded-agent-runner/model.js");
-        const resolution = await resolveModelAsync(
-          modelRef.provider,
-          modelRef.model,
-          agentDir,
-          cfg,
-          {
-            modelIdSource: "selected",
-            agentId,
-            workspaceDir,
-            skipAgentDiscovery: true,
-            allowBundledStaticCatalogFallback: true,
-            deferProviderDynamicModelPreparation: true,
-          },
-        );
-        if (!resolution.model) {
-          findings.push(
-            modelContextFinding(agentId, resolution.error, Boolean(resolution.deferred)),
-          );
-          return;
-        }
-        model = resolution.model;
-      } else {
+      // The saved, read-only catalog contract. Tool inspection needs only the provider and tool
+      // support, so a model the saved catalog has not seen yet still inspects as a stub.
+      const inspectionModelFromSavedCatalog = async (): Promise<ProviderRuntimeModel> => {
         const catalog = await readPreparedModelCatalog({
           config: cfg,
           agentId,
@@ -116,7 +94,7 @@ export async function prepareDoctorToolSchemaFrames(
             : provider === "openai"
               ? "https://api.openai.com/v1"
               : undefined);
-        model = {
+        return {
           ...entry,
           provider,
           id,
@@ -124,6 +102,37 @@ export async function prepareDoctorToolSchemaFrames(
           ...(api ? { api } : {}),
           ...(baseUrl ? { baseUrl } : {}),
         } as ProviderRuntimeModel; // SAFETY: Inspection omits inference fields; schema-hook failures become findings.
+      };
+      let model: ProviderRuntimeModel;
+      if (standalone) {
+        const { resolveModelAsync } = await import("../agents/embedded-agent-runner/model.js");
+        const resolution = await resolveModelAsync(
+          modelRef.provider,
+          modelRef.model,
+          agentDir,
+          cfg,
+          {
+            modelIdSource: "selected",
+            agentId,
+            workspaceDir,
+            skipAgentDiscovery: true,
+            allowBundledStaticCatalogFallback: true,
+            deferProviderDynamicModelPreparation: true,
+          },
+        );
+        if (resolution.model) {
+          model = resolution.model;
+        } else if (resolution.deferred) {
+          findings.push(modelContextFinding(agentId, resolution.error, true));
+          return;
+        } else {
+          // Runs resolve the models an account serves from its live list, which a doctor pass
+          // does not fetch. An unknown id is for the model-selection checks to report.
+          model = await inspectionModelFromSavedCatalog();
+        }
+      } else {
+        // Lint and shipped updater passes retain their saved, read-only catalog contract.
+        model = await inspectionModelFromSavedCatalog();
       }
       if (!supportsModelTools(model)) {
         return;
