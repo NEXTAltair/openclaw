@@ -233,12 +233,16 @@ describe("runDaemonRestart health checks", () => {
     envSnapshot = captureEnv([
       "OPENCLAW_SUPERVISOR_MODE",
       "OPENCLAW_CONTAINER_HINT",
+      "OPENCLAW_GATEWAY_SERVICE_PID",
       "OPENCLAW_PROFILE",
+      "OPENCLAW_SERVICE_KIND",
       "OPENCLAW_STATE_DIR",
       "OPENCLAW_SYSTEMD_UNIT",
     ]);
     delete process.env.OPENCLAW_CONTAINER_HINT;
     delete process.env.OPENCLAW_SUPERVISOR_MODE;
+    delete process.env.OPENCLAW_GATEWAY_SERVICE_PID;
+    delete process.env.OPENCLAW_SERVICE_KIND;
     vi.resetAllMocks();
     readActiveGatewayLockPort.mockResolvedValue(undefined);
     service.readRuntime.mockResolvedValue({ status: "stopped" });
