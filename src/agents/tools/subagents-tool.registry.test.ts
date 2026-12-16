@@ -78,3 +78,45 @@ it("lists the persisted pause age of a yielded leaf, never of a parent with a pe
     );
   }, true);
 });
+
+it("recovers only controlled intentional non-delivery through the tool without changing delivery", async () => {
+  await withRegistry(async () => {
+    const run = createRun({
+      runId: "suppressed-cleanup",
+      generation: 1,
+      execution: {
+        status: "terminal",
+        startedAt: 1_000,
+        endedAt: 2_000,
+        outcome: { status: "ok" },
+      },
+      suppressCompletionDelivery: true,
+      completion: { required: true, resultText: "retained result", capturedAt: 2_000 },
+      delivery: { status: "suspended", disposition: "intentional_non_delivery" },
+    });
+    subagentRuns.set(run.runId, run);
+    const tool = createTool();
+    expect(
+      (await tool.execute("cleanup", { action: "cleanup", runId: run.runId })).details,
+    ).toMatchObject({
+      status: "ok",
+      cleanupStatus: "completed",
+      deliveryStatus: "suspended",
+    });
+    expect(subagentRuns.get(run.runId)).toMatchObject({
+      cleanupCompletedAt: expect.any(Number),
+      delivery: run.delivery,
+      completion: run.completion,
+    });
+    const forbidden = createRun({
+      ...run,
+      runId: "uncontrolled",
+      requesterSessionKey: "agent:main:other",
+    });
+    subagentRuns.set(forbidden.runId, forbidden);
+    expect(
+      (await tool.execute("cleanup", { action: "cleanup", runId: forbidden.runId })).details,
+    ).toMatchObject({ status: "forbidden" });
+    expect(subagentRuns.get(forbidden.runId)?.cleanupCompletedAt).toBeUndefined();
+  });
+});

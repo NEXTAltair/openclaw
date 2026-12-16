@@ -93,6 +93,10 @@ export function shouldPreserveSubagentForMaintenance(entry: SubagentRunMaintenan
   ) {
     return true;
   }
+  // Cleanup-only recovery does not acknowledge a suspended completion or shorten its retention.
+  if (isDeliverySuspended(entry)) {
+    return true;
+  }
   if (typeof entry.cleanupCompletedAt === "number") {
     return false;
   }

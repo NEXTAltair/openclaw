@@ -671,3 +671,5 @@ if (process.env.VITEST || process.env.NODE_ENV === "test") {
 import "./subagent-registry-maintenance.js";
 
 subscribeSubagentRunChanges("persistence", stopEndedSubagentProcesses);
+export const recoverSuppressedSubagentCleanup =
+  subagentLifecycleController.recoverSuppressedCleanup.bind(subagentLifecycleController);

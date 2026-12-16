@@ -187,11 +187,29 @@ describe("buildStatusReply execution observations", () => {
       },
       delivery: { status: "pending" },
     });
-    const reply = await expectWorker(
-      "delivery orchestrator",
-      [/pending|delivery|settle/i],
-      [/child(?:ren)? active|\brunning\b/i],
-    );
+    const reply = await buildStatusReplyForTest({});
+    expect(reply?.text).toContain("Subagents: 0 active · 1 settlement pending");
+    expect(reply?.text).toMatch(/finished.*cleanup pending/);
+    expect(reply?.text).not.toMatch(/child(?:ren)? active|\brunning\b/i);
     expect(reply?.text).not.toContain("private completed result");
+  });
+  it("separates stopped execution, suspended delivery, and incomplete cleanup", async () => {
+    const now = Date.now();
+    seed("stopped", "stopped worker", "agent:main:subagent:stopped", now - 120_000, {
+      endedAt: now - 60_000,
+      outcome: { status: "error", error: "cancelled" },
+      expectsCompletionMessage: true,
+      delivery: {
+        status: "suspended",
+        disposition: "intentional_non_delivery",
+        lastError: "store replaced",
+      },
+    });
+    const reply = await buildStatusReplyForTest({});
+    expect(reply?.text).toContain("Subagents: 0 active · 1 settlement pending");
+    expect(reply?.text).toMatch(
+      /stopped worker.*1m.*finished.*delivery suspended.*intentional_non_delivery.*cleanup pending/,
+    );
+    expect(reply?.text).not.toContain("store replaced");
   });
 });

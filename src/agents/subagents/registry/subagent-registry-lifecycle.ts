@@ -191,6 +191,49 @@ export class SubagentLifecycleController {
     );
   }
 
+  /** Settle only local bookkeeping; never redeliver, delete a session, or erase a retained result. */
+  async recoverSuppressedCleanup(entry: SubagentRunRecord, assertCurrent: () => void) {
+    assertCurrent();
+    const current = getCurrentSubagentRunOwner(this.options.runs, entry);
+    if (
+      !current ||
+      current.execution.status !== "terminal" ||
+      current.pauseReason === "sessions_yield" ||
+      current.killIntent ||
+      current.killReconciliation ||
+      this.isTerminalTailActive(current)
+    ) {
+      throw new Error("Subagent execution or cleanup is still settling; retry after it finishes.");
+    }
+    if (
+      current.suppressCompletionDelivery !== true &&
+      current.delivery?.disposition !== "intentional_non_delivery"
+    ) {
+      throw new Error(
+        "Cleanup recovery requires recorded intentional non-delivery; pending delivery must not be discarded.",
+      );
+    }
+    if (typeof current.cleanupCompletedAt === "number") {
+      return;
+    }
+    await this.retireSubagentObligations(current, assertCurrent, { requesterNotified: true });
+    assertCurrent();
+    await this.completeCleanupBookkeeping({
+      runId: current.runId,
+      entry: current,
+      cleanup: "keep",
+      completedAt: Date.now(),
+      preserveTranscript: true,
+      bookkeepingOnly: true,
+      retainForCleanup: true,
+      skipRequesterSettleWake: true,
+      isCurrent: () => {
+        assertCurrent();
+        return true;
+      },
+    });
+  }
+
   async shouldSuppressSessionEffects(
     entry: SubagentRunRecord,
     prospectiveEffects?: SubagentSessionEffects,

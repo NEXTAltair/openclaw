@@ -575,7 +575,9 @@ announced children, use `sessions_yield`. A `subagents` call with
 `action: "wait"` fails schema validation, and the error names `agents_wait`.
 
 List entries include the native `runId`, child `sessionKey`, status, outcome,
-and delivery status. A yielded child remains `waiting` until its continuation.
+delivery status and disposition, and a separate `cleanupStatus` (`pending`,
+`completed`, or `not_ready`). Execution ending does not prove delivery or cleanup.
+Suspended delivery is retained debt, not a running model. A yielded child remains `waiting` until its continuation.
 For an external wait, its controlling parent can send a continuation with
 `sessions_send`; yielding itself does not schedule external work.
 
@@ -597,6 +599,16 @@ cancellation can return `killed: true` with `reason: "no_controller_record"`.
 Local cancellation succeeded. The worker may still finish remotely.
 Check the original worker and its effects before retrying. If you requested
 `cleanup: "delete"`, cancellation can remove the local child session.
+
+Use `action: "cleanup"` with an exact returned `runId` to recover local
+bookkeeping after execution ended and delivery was intentionally suppressed.
+The same current controller authority as cancellation is required. It refuses
+live, yielded, or currently settling runs and runs with unresolved delivery that
+was not intentionally suppressed. This does not rerun the task, resend its result,
+delete its transcript, or mark delivery successful. Suspended delivery and its
+retained payload keep their existing retention policy. It cannot adopt a run
+from a retired controller store: `store replaced` alone does not establish that
+a physical database file was exchanged.
 
 Messages and control have distinct effects. `sessions_send` with
 `mode: "steer"` injects guidance into an active supported run and rejects an

@@ -132,6 +132,8 @@ export type CleanupBookkeepingParams = {
   cleanup: "delete" | "keep";
   completedAt: number;
   preserveTranscript?: boolean;
+  /** Explicit recovery settles local bookkeeping without invoking plugin/session cleanup. */
+  bookkeepingOnly?: boolean;
   provisionalKill?: boolean;
   skipRequesterSettleWake?: boolean;
   retainForCleanup?: boolean;

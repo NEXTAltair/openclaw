@@ -8,7 +8,10 @@ import {
   isSameSubagentRunOwner,
 } from "../../../agents/subagents/registry/subagent-run-generation.js";
 import { hasSubagentRunEnded } from "../../../agents/subagents/registry/subagent-run-liveness.js";
-import { resolveSubagentDisplayStatus } from "../../../agents/subagents/registry/subagent-session-metrics.js";
+import {
+  resolveSubagentCleanupStatus,
+  resolveSubagentDisplayStatus,
+} from "../../../agents/subagents/registry/subagent-session-metrics.js";
 import { withSubagentSessionEntry } from "../../../agents/subagents/registry/subagent-session-reconciliation.js";
 import { formatDurationCompact } from "../../../infra/format-time/format-duration.js";
 import { formatTimeAgo } from "../../../infra/format-time/format-relative.ts";
@@ -114,12 +117,17 @@ export async function handleSubagentsInfoAction(
         `Ended: ${formatTimestampWithAge(run.execution.endedAt)}`,
         `Cleanup: ${run.cleanup}`,
         run.archiveAtMs ? `Archive: ${formatTimestampWithAge(run.archiveAtMs)}` : undefined,
+        `Cleanup settlement: ${resolveSubagentCleanupStatus(run)}`,
+        run.cleanupCompletedAt
+          ? `Cleanup completed: ${formatTimestampWithAge(run.cleanupCompletedAt)}`
+          : undefined,
         run.cleanupHandled ? "Cleanup handled: yes" : undefined,
         `Outcome: ${outcome}`,
         progressText ? `Progress: ${progressText}` : undefined,
         taskSummaryText ? `Task summary: ${taskSummaryText}` : undefined,
         outcomeError ? `Task error: ${outcomeError}` : undefined,
         run.delivery ? `Delivery: ${run.delivery.status}` : undefined,
+        run.delivery?.disposition ? `Delivery disposition: ${run.delivery.disposition}` : undefined,
         run.delivery?.discardReason
           ? `Delivery disposition: ${run.delivery.discardReason}`
           : undefined,

@@ -39,7 +39,7 @@ import {
 } from "./common.js";
 
 const SubagentsToolSchema = Type.Object({
-  action: optionalStringEnum(["list", "cancel"] as const, {
+  action: optionalStringEnum(["list", "cancel", "cleanup"] as const, {
     description:
       "Default list. There is no wait action: wait for collector children with agents_wait and their run ids in ids, or end the turn with sessions_yield.",
   }),
@@ -107,13 +107,18 @@ export function createSubagentsTool(opts: SubagentsToolOptions = {}): AnyAgentTo
     parameters: SubagentsToolSchema,
     repeatable: { actions: ["list"] },
     description:
-      "List native subagents, or cancel a runId and its descendants. Never loop-poll list; check status only on demand, debug, or intervention. Follow each spawn's accepted completion mode.",
+      "List native subagents, cancel a runId and its descendants, or clean up a terminal run with recorded intentional non-delivery without resending its result. Never loop-poll list; check status only on demand, debug, or intervention. Follow each spawn's accepted completion mode.",
     execute: async (_toolCallId, args, signal) => {
       const params = args as Record<string, unknown>;
       const action = readToolStringParam(params, "action") ?? "list";
       const requestedRunId =
-        action === "cancel" ? readToolStringParam(params, "runId", { required: true }) : undefined;
-      const source = action === "cancel" ? captureOpenClawStateWorkerContext() : undefined;
+        action === "cancel" || action === "cleanup"
+          ? readToolStringParam(params, "runId", { required: true })
+          : undefined;
+      const source =
+        action === "cancel" || action === "cleanup"
+          ? captureOpenClawStateWorkerContext()
+          : undefined;
       let selection:
         | {
             entry: SubagentRunRecord;
@@ -193,7 +198,7 @@ export function createSubagentsTool(opts: SubagentsToolOptions = {}): AnyAgentTo
             text: list.text,
           });
         }
-        if (action === "cancel") {
+        if (action === "cancel" || action === "cleanup") {
           const { cfg, controller, readable, controlled } = readCurrentScope();
           const runId = requestedRunId;
           if (!runId) {
@@ -204,6 +209,32 @@ export function createSubagentsTool(opts: SubagentsToolOptions = {}): AnyAgentTo
             return jsonResult({
               status: "forbidden",
               error: "Run outside the controlled session tree.",
+            });
+          }
+          if (action === "cleanup") {
+            const resident = subagentRuns.get(runId);
+            if (!resident) {
+              return jsonResult({
+                status: "unavailable",
+                action,
+                runId,
+                error: "Run is not resident; cleanup owner is unavailable.",
+              });
+            }
+            const { recoverSuppressedSubagentCleanup } =
+              await import("../subagents/registry/subagent-registry.js");
+            await recoverSuppressedSubagentCleanup(resident, () => {
+              assertSelection();
+              if (!readCurrentScope().controlled.has(runId)) {
+                throw new Error("Subagent cleanup owner changed");
+              }
+            });
+            return jsonResult({
+              status: "ok",
+              action,
+              runId,
+              cleanupStatus: "completed",
+              deliveryStatus: subagentRuns.get(runId)?.delivery?.status,
             });
           }
           const result = await killSubagentRunAdmin(

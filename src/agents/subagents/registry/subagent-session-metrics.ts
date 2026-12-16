@@ -86,3 +86,14 @@ export function resolveSubagentDisplayStatus(
   }
   return status;
 }
+
+/** Cleanup debt is independent of both execution liveness and transport disposition. */
+export function resolveSubagentCleanupStatus(
+  entry: Pick<SubagentRunRecord, "cleanupCompletedAt" | "pauseReason" | "execution">,
+): "pending" | "completed" | "not_ready" {
+  return typeof entry.cleanupCompletedAt === "number"
+    ? "completed"
+    : entry.execution.status === "terminal" && entry.pauseReason !== "sessions_yield"
+      ? "pending"
+      : "not_ready";
+}

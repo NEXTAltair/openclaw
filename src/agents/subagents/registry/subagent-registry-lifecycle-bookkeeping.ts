@@ -151,7 +151,9 @@ export async function completeCleanupBookkeeping(
   if (decision.clearPendingError) {
     params.clearPendingLifecycleError(entry.runId);
   }
-  scheduleCleanupTails(decision);
+  if (!cleanupParams.bookkeepingOnly) {
+    scheduleCleanupTails(decision);
+  }
   assertPublishedOwner();
   if (decision.wakeRequester) {
     scheduleRequesterSettleWake(context, entry.runId, entry, stateContext);

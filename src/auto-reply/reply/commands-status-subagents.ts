@@ -1,7 +1,11 @@
 import { sanitizeRunStatusText } from "../../agents/run-status-text.js";
 import type { ControlledSubagentRunsReadContext } from "../../agents/subagents/registry/subagent-control-scope.js";
 import type { SubagentExecutionObservation } from "../../agents/subagents/registry/subagent-execution-observation.js";
-import { hasSubagentRunEnded } from "../../agents/subagents/registry/subagent-run-liveness.js";
+import {
+  hasSubagentRunEnded,
+  isYieldedSubagentRun,
+} from "../../agents/subagents/registry/subagent-run-liveness.js";
+import { resolveSubagentCleanupStatus } from "../../agents/subagents/registry/subagent-session-metrics.js";
 import { formatDurationCompact } from "../../infra/format-time/format-duration.ts";
 import { formatRunLabel } from "./subagents-utils.js";
 
@@ -23,7 +27,7 @@ export function formatExecutionObservation(observation: SubagentExecutionObserva
     case "waiting":
       return `waiting for ${WAIT_LABELS.get(observation.wait?.kind ?? "") ?? "external work"}`;
     case "finished":
-      return "finished · settlement pending";
+      return "finished";
     default:
       return "current activity unavailable";
   }
@@ -38,35 +42,50 @@ export function buildSubagentsStatusLine(params: {
     return undefined;
   }
   const now = Date.now();
-  const activeRuns = new Set(context.list.view.active);
-  const active = activeRuns.size;
-  const done = context.runs.filter(
+  const relevantRuns = context.runs.filter(
     (entry) =>
-      !activeRuns.has(entry) &&
-      hasSubagentRunEnded(entry) &&
-      (context.list.pendingDescendants.get(entry.childSessionKey) ?? 0) === 0,
+      context.list.view.active.includes(entry) ||
+      resolveSubagentCleanupStatus(entry) === "pending" ||
+      entry.delivery?.status === "suspended",
+  );
+  const finished = relevantRuns.filter(
+    (entry) => hasSubagentRunEnded(entry) && !isYieldedSubagentRun(entry),
+  );
+  const pending = finished.filter(
+    (entry) =>
+      resolveSubagentCleanupStatus(entry) === "pending" ||
+      (context.list.pendingDescendants.get(entry.childSessionKey) ?? 0) > 0,
   ).length;
-  if (active === 0) {
+  const held = relevantRuns.filter((entry) => entry.delivery?.status === "suspended").length;
+  const active = relevantRuns.length - finished.length;
+  const done = context.runs.filter(
+    (entry) => !relevantRuns.includes(entry) && hasSubagentRunEnded(entry),
+  ).length;
+  if (relevantRuns.length === 0) {
     return verboseEnabled && done > 0 ? `🤖 Subagents: 0 active · ${done} done` : undefined;
   }
-  const detailLines = [...activeRuns].slice(0, 3).map((entry) => {
+  const detailLines = relevantRuns.slice(0, 3).map((entry) => {
     const pendingDescendants = context.list.pendingDescendants.get(entry.childSessionKey) ?? 0;
     const startedAt = entry.execution.startedAt ?? entry.sessionStartedAt ?? entry.createdAt;
     const durationMs = Math.max(
       0,
-      (entry.execution.endedAt && pendingDescendants === 0 ? entry.execution.endedAt : now) -
+      (hasSubagentRunEnded(entry) && !isYieldedSubagentRun(entry) ? entry.execution.endedAt : now) -
         startedAt,
     );
     const duration = formatDurationCompact(durationMs, { spaced: true }) ?? "0s";
     const label = formatRunLabel(entry, { maxLength: 56 });
     const executionText = formatExecutionObservation(context.getExecutionObservation(entry));
+    const settlementText =
+      hasSubagentRunEnded(entry) && !isYieldedSubagentRun(entry)
+        ? ` · delivery ${entry.delivery?.status ?? "unknown"}${entry.delivery?.disposition ? ` (${entry.delivery.disposition})` : ""} · cleanup ${resolveSubagentCleanupStatus(entry)}`
+        : "";
     const descendantText =
       pendingDescendants > 0
         ? ` · ${pendingDescendants} child${pendingDescendants === 1 ? "" : "ren"} pending`
         : "";
-    return `  • ${label} · ${duration} · ${executionText}${descendantText}`;
+    return `  • ${label} · ${duration} · ${executionText}${settlementText}${descendantText}`;
   });
 
-  const summary = `🤖 Subagents: ${active} active${done > 0 ? ` · ${done} done` : ""}`;
+  const summary = `🤖 Subagents: ${active} active${pending > 0 ? ` · ${pending} settlement pending` : ""}${held > 0 ? ` · ${held} delivery held` : ""}${done > 0 ? ` · ${done} done` : ""}`;
   return [summary, ...detailLines].join("\n");
 }

@@ -22,12 +22,17 @@ import type { SubagentRunReadIndex } from "./subagent-registry-queries.js";
 import type { SubagentRunReadRecord } from "./subagent-registry-read.types.js";
 import type { SubagentRunRecord } from "./subagent-registry.types.js";
 import { isSubagentPausedByYield } from "./subagent-requester-turn-custody.js";
-import { shouldKeepSubagentRunChildLink } from "./subagent-run-liveness.js";
+import {
+  hasSubagentRunEnded,
+  isYieldedSubagentRun,
+  shouldKeepSubagentRunChildLink,
+} from "./subagent-run-liveness.js";
 import { buildSubagentRunView } from "./subagent-run-view.js";
 import {
   getSubagentSessionRuntimeMs,
   getSubagentSessionStartedAt,
   resolveSubagentDisplayStatus,
+  resolveSubagentCleanupStatus,
 } from "./subagent-session-metrics.js";
 import { loadSubagentSessionEntry } from "./subagent-session-reconciliation.js";
 
@@ -199,7 +204,11 @@ export function buildSubagentList(params: {
     const pausedForMs = resolveYieldedLeafPausedForMs(entry, execution, now);
     const pausedAge =
       pausedForMs === undefined ? undefined : formatDurationCompact(pausedForMs, { spaced: true });
-    const line = `${index}. ${taskNamePrefix}${label} (${resolveModelDisplayName(modelSelection)}, ${runtime}${usageText ? `, ${usageText}` : ""}) ${status}${pausedAge ? `, paused ${pausedAge}` : ""}${normalizeLowercaseStringOrEmpty(task) !== normalizeLowercaseStringOrEmpty(label) ? ` - ${task}` : ""}`;
+    const settlementText =
+      hasSubagentRunEnded(entry) && !isYieldedSubagentRun(entry)
+        ? ` · delivery ${entry.delivery?.status ?? "unknown"}${entry.delivery?.disposition ? ` (${entry.delivery.disposition})` : ""} · cleanup ${resolveSubagentCleanupStatus(entry)}`
+        : "";
+    const line = `${index}. ${taskNamePrefix}${label} (${resolveModelDisplayName(modelSelection)}, ${runtime}${usageText ? `, ${usageText}` : ""}) ${status}${settlementText}${pausedAge ? `, paused ${pausedAge}` : ""}${normalizeLowercaseStringOrEmpty(task) !== normalizeLowercaseStringOrEmpty(label) ? ` - ${task}` : ""}`;
     const view = {
       index,
       line,
@@ -211,6 +220,8 @@ export function buildSubagentList(params: {
       status,
       execution,
       ...(entry.delivery ? { deliveryStatus: entry.delivery.status } : {}),
+      cleanupStatus: resolveSubagentCleanupStatus(entry),
+      ...(entry.delivery?.disposition ? { deliveryDisposition: entry.delivery.disposition } : {}),
       pendingDescendants,
       runtime,
       runtimeMs,
