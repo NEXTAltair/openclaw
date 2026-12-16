@@ -42,7 +42,10 @@ it.each(workloads)(
       });
       const run = command.runCommandWithTimeout;
       vi.spyOn(command, "runCommandWithTimeout").mockImplementation(async (argv, options) => {
-        if (argv.includes("update-index") && typeof options !== "number") {
+        const readsContent =
+          argv.includes("update-index") ||
+          (argv.includes("reset") && !argv.includes("--no-refresh"));
+        if (readsContent && typeof options !== "number") {
           const budget = options.timeoutMs ?? 0;
           if (budget < duration || budget > deadline) {
             return {
