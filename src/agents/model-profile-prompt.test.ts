@@ -69,8 +69,8 @@ describe("model profile prompt projection", () => {
     for (const [text, bytes, digest] of [
       [
         GPT5_BEHAVIOR_CONTRACT,
-        1352,
-        "6a9e3320e15d6d58960e695dc21aae290a69a7af0301d18de3cbd2e371cb8800",
+        1500,
+        "6b3fe8e87b5b1884a9c1cf03e0f94927e56fb62e23d7f11cafba3122d8ba1bde",
       ],
       [
         GPT5_FRIENDLY_CHAT_PROMPT_OVERLAY,

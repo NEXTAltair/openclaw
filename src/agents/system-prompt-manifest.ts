@@ -37,7 +37,7 @@ export const SYSTEM_PROMPT_SECTIONS = [
     owner: "system-prompt-policy-sections.ts",
     region: "stable",
     includedWhen: "full prompt, or a provider override",
-    budgetBytes: 704,
+    budgetBytes: 960,
   },
   {
     id: "promised_work",
@@ -122,7 +122,7 @@ export const SYSTEM_PROMPT_SECTIONS = [
     owner: "system-prompt-policy-sections.ts",
     region: "dynamic",
     includedWhen: "always",
-    budgetBytes: 928,
+    budgetBytes: 1_920,
   },
   {
     id: "openclaw_control",
@@ -311,9 +311,9 @@ export type SystemPromptSectionId = (typeof SYSTEM_PROMPT_SECTIONS)[number]["id"
  * `{ name, description, parameters }`; deferred tools reach the model by name only.
  */
 export const PROMPT_BUDGET_BYTES = {
-  freshInstallSystemPrompt: 10_496,
-  gatewayWebChatSystemPrompt: 13_056,
+  freshInstallSystemPrompt: 11_520,
+  gatewayWebChatSystemPrompt: 14_080,
   gatewayWebChatTools: 18_944,
-  configuredAgentSystemPrompt: 13_056,
+  configuredAgentSystemPrompt: 14_080,
   configuredAgentTools: 22_272,
 } as const;
