@@ -84,6 +84,9 @@ export async function buildRuntimeFactsContext(
     userMessage?: PersistedUserTurnMessage;
     sessionTarget?: AgentRunSessionTarget;
     runId?: string;
+    observationTimestampMs?: number;
+    currentUserTimestampMs?: number;
+    previousUserTimestampMs?: number;
   },
 ): Promise<RuntimeContextFragment[]> {
   const facts =
@@ -114,6 +117,9 @@ export async function buildRuntimeFactsContext(
       userMessage: params.userMessage,
       configuredTimezone: params.cfg.agents?.defaults?.userTimezone,
       sessionStatusAvailable: params.capabilityToolNames.has("session_status"),
+      observationTimestampMs: params.observationTimestampMs,
+      currentUserTimestampMs: params.currentUserTimestampMs,
+      previousUserTimestampMs: params.previousUserTimestampMs,
     }),
   });
   return facts;

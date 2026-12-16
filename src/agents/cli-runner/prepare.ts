@@ -1600,8 +1600,7 @@ async function prepareCliRunContextWithinReadFence(
         promptContext,
         promptForHooks,
       } = await prepareCliTurnPromptContext({
-        configuredTimezone: runConfig.agents?.defaults?.userTimezone,
-        userMessage: params.userTurnTranscriptRecorder?.message,
+        temporalContext: { run: { ...params, config: runConfig }, history: sessionPromptContext },
         prompt: preparedPrompt,
         systemPrompt,
         privateContext,

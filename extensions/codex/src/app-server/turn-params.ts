@@ -93,6 +93,7 @@ export async function buildTurnStartParams(
     taskSuggestionTools?: Pick<CodexDynamicToolBridge, "specs" | "callableTools">;
     requireExplicitMessageTarget?: boolean;
     historyProvenancePrefix?: string;
+    conversationHistory?: readonly unknown[];
   },
 ): Promise<CodexTurnStartParams> {
   const modelSelection = options.preserveNativeTurnSettings
@@ -120,6 +121,7 @@ export async function buildTurnStartParams(
   const additionalContext: NonNullable<CodexTurnStartParams["additionalContext"]> = {
     ...buildCodexTemporalAdditionalContext(params, {
       sessionStatusAvailable: options.sessionStatusAvailable === true,
+      conversationHistory: options.conversationHistory,
     }),
     openclaw_active_computer: {
       kind: "application",
@@ -215,8 +217,8 @@ export async function buildTurnStartParams(
 }
 
 export function buildCodexTemporalAdditionalContext(
-  params: Pick<CodexRunAttemptParams, "config" | "userTurnTranscriptRecorder">,
-  options: { sessionStatusAvailable: boolean },
+  params: Pick<CodexRunAttemptParams, "config" | "trigger" | "userTurnTranscriptRecorder">,
+  options: { sessionStatusAvailable: boolean; conversationHistory?: readonly unknown[] },
 ): NonNullable<CodexTurnStartParams["additionalContext"]> {
   return {
     openclaw_temporal_context: {
@@ -225,6 +227,13 @@ export function buildCodexTemporalAdditionalContext(
         userMessage: params.userTurnTranscriptRecorder?.message,
         configuredTimezone: params.config?.agents?.defaults?.userTimezone,
         sessionStatusAvailable: options.sessionStatusAvailable,
+        conversation: {
+          currentMessage:
+            params.trigger === undefined || params.trigger === "user"
+              ? params.userTurnTranscriptRecorder?.message
+              : undefined,
+          history: options.conversationHistory ?? [],
+        },
       }),
     },
   };

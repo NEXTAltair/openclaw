@@ -431,3 +431,26 @@ it.each(["full", "bounded", "cli"] as const)(
     });
   },
 );
+
+it("keeps original event time separate from CLI reseed persistence time", async () => {
+  const manager = SessionManager.inMemory();
+  await manager.appendMessageAsync({ role: "user", content: "prior human", timestamp: 1000 });
+  await manager.appendMessageAsync({
+    role: "user",
+    content: "internal wake",
+    timestamp: 2000,
+    provenance: { kind: "internal_system" },
+  });
+  const before = structuredClone(manager.getEntries());
+  const result = await loadCliSessionPromptContext({
+    sessionManager: manager,
+    userTurnTranscriptRecorder: createUserTurnTranscriptRecorder({
+      input: { text: "current", timestamp: 3000 },
+      target: () => {
+        throw new Error("read-only history fixture must not persist");
+      },
+    }),
+  });
+  expect(result.previousUserTimestampMs).toBe(1000);
+  expect(manager.getEntries()).toEqual(before);
+});

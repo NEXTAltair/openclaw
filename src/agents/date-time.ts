@@ -1,8 +1,10 @@
 import { execFileSync } from "node:child_process";
 import { resolveDateTimestampMs } from "@openclaw/normalization-core/number-coercion";
 import { asOptionalRecord } from "@openclaw/normalization-core/record-coerce";
-import { resolveReportedTimeZone } from "../infra/format-time/format-datetime.js";
 import type { PersistedUserTurnMessage } from "../sessions/user-turn-input.types.js";
+import { formatZonedTimestamp, resolveReportedTimeZone } from "../infra/format-time/format-datetime.js";
+import { formatDurationCompact } from "../infra/format-time/format-duration.js";
+import { normalizeInputProvenance } from "../sessions/input-provenance.js";
 
 type ResolvedTimeFormat = "12" | "24";
 
@@ -68,23 +70,144 @@ export function readSenderArrival(message?: PersistedUserTurnMessage) {
   return timezone && message ? { timezone, timestamp: message.timestamp } : undefined;
 }
 
-export function buildTemporalContextText(params: {
+export type TemporalContextSnapshotParams = {
   configuredTimezone?: string;
-  sessionStatusAvailable: boolean;
   userMessage?: PersistedUserTurnMessage;
-}): string {
+  sessionStatusAvailable: boolean;
+  /** The observation clock used for this prompt build. Defaults to Date.now(). */
+  observationTimestampMs?: number;
+  /** Trusted admission/event time for the current real-user message. */
+  currentUserTimestampMs?: number;
+  /** Trusted event time for the previous real-user message. */
+  previousUserTimestampMs?: number;
+  /** Host-owned message metadata; never parse timestamps from message text. */
+  conversation?: { currentMessage?: unknown; history: readonly unknown[] };
+};
+
+/** Read a trusted timestamp field without inspecting message content. */
+export function resolveTrustedMessageTimestampMs(message: unknown): number | undefined {
+  if (!message || typeof message !== "object") {
+    return undefined;
+  }
+  const timestamp = (message as { timestamp?: unknown }).timestamp;
+  // Agent transcript timestamps are milliseconds, unlike raw connector timestamps.
+  return typeof timestamp === "number" && Number.isFinite(new Date(timestamp).getTime())
+    ? timestamp
+    : undefined;
+}
+
+/** True only for user-role messages eligible to establish human conversation time. */
+export function isRealHumanUserMessage(message: unknown): boolean {
+  if (!message || typeof message !== "object") {
+    return false;
+  }
+  const record = message as Record<string, unknown>;
+  if (
+    record.role !== "user" ||
+    record.display === false ||
+    record.excludeFromContext === true ||
+    Boolean(record.operatorMessage)
+  ) {
+    return false;
+  }
+  const provenance = normalizeInputProvenance(record.provenance);
+  return record.provenance === undefined || provenance?.kind === "external_user";
+}
+
+/** Return the latest eligible user event strictly before the current event. */
+export function resolvePreviousRealUserTimestampMs(
+  messages: readonly unknown[],
+  currentUserTimestampMs?: number,
+): number | undefined {
+  const current =
+    typeof currentUserTimestampMs === "number" && Number.isSafeInteger(currentUserTimestampMs)
+      ? currentUserTimestampMs
+      : undefined;
+  for (let index = messages.length - 1; index >= 0; index--) {
+    const message = messages[index];
+    if (!isRealHumanUserMessage(message)) {
+      continue;
+    }
+    const timestampMs = resolveTrustedMessageTimestampMs(message);
+    // A missing or reversed latest event must not silently select an older user.
+    return timestampMs !== undefined && (current === undefined || timestampMs < current)
+      ? timestampMs
+      : undefined;
+  }
+  return undefined;
+}
+
+function formatTrustedTemporalTimestamp(timestampMs: number, timeZone: string): string | undefined {
+  return formatZonedTimestamp(new Date(timestampMs), {
+    timeZone,
+    displaySeconds: true,
+    displayWeekday: true,
+  });
+}
+
+/** Build a bounded current-turn temporal snapshot from trusted clocks and event metadata. */
+export function buildTemporalContextText(params: TemporalContextSnapshotParams): string {
   const arrival = readSenderArrival(params.userMessage);
   const userTimezone = arrival?.timezone ?? resolveUserTimezone(params.configuredTimezone);
-  const clock = arrival ? "live session clock" : "exact current time";
-  return [
+  const observationTimestampMs =
+    typeof params.observationTimestampMs === "number" &&
+    Number.isSafeInteger(params.observationTimestampMs)
+      ? params.observationTimestampMs
+      : Date.now();
+  const currentTimestamp = params.conversation
+    ? isRealHumanUserMessage(params.conversation.currentMessage)
+      ? resolveTrustedMessageTimestampMs(params.conversation.currentMessage)
+      : undefined
+    : params.currentUserTimestampMs;
+  const currentUserTimestampMs =
+    typeof currentTimestamp === "number" &&
+    Number.isSafeInteger(currentTimestamp) &&
+    currentTimestamp <= observationTimestampMs
+      ? currentTimestamp
+      : undefined;
+  const previousTimestamp = params.conversation
+    ? currentUserTimestampMs === undefined
+      ? undefined
+      : resolvePreviousRealUserTimestampMs(params.conversation.history, currentUserTimestampMs)
+    : params.previousUserTimestampMs;
+  const previousUserTimestampMs =
+    typeof previousTimestamp === "number" &&
+    Number.isSafeInteger(previousTimestamp) &&
+    previousTimestamp <= observationTimestampMs &&
+    currentUserTimestampMs !== undefined &&
+    previousTimestamp < currentUserTimestampMs
+      ? previousTimestamp
+      : undefined;
+  const observationTime = formatTrustedTemporalTimestamp(observationTimestampMs, userTimezone);
+  const currentUserTime =
+    currentUserTimestampMs !== undefined
+      ? formatTrustedTemporalTimestamp(currentUserTimestampMs, userTimezone)
+      : undefined;
+  const previousUserTime =
+    previousUserTimestampMs !== undefined
+      ? formatTrustedTemporalTimestamp(previousUserTimestampMs, userTimezone)
+      : undefined;
+  const lines = [
     TEMPORAL_CONTEXT_HEADING,
-    `Current date: ${formatDateStamp(arrival?.timestamp ?? Date.now(), userTimezone)}`,
+    `Current date: ${formatDateStamp(arrival?.timestamp ?? observationTimestampMs, userTimezone)}`,
     `Time zone: ${userTimezone}`,
-    ...(arrival
-      ? ["This is the sender's date at message arrival. Interpret relative dates from this day."]
+    ...(arrival ? ["This is the sender's date at message arrival. Interpret relative dates from this day."] : []),
+    ...(observationTime ? [`Current time: ${observationTime} (observation clock)`] : []),
+    `Current user message: ${currentUserTime ? `${currentUserTime} (event time)` : "unavailable (not a human turn or missing/invalid timestamp)"}`,
+    ...(currentUserTimestampMs !== undefined
+      ? [
+          `Message age at observation: ${formatDurationCompact(observationTimestampMs - currentUserTimestampMs, { spaced: true }) ?? "0s"}`,
+        ]
       : []),
-    ...(params.sessionStatusAvailable ? [`For the ${clock}, use \`session_status\`.`] : []),
-  ].join("\n");
+    `Previous user message: ${previousUserTime ? `${previousUserTime} (event time; available history)` : "unavailable in available history"}`,
+    ...(currentUserTimestampMs !== undefined && previousUserTimestampMs !== undefined
+      ? [
+          `Elapsed since previous user message: ${formatDurationCompact(currentUserTimestampMs - previousUserTimestampMs, { spaced: true })}`,
+        ]
+      : []),
+    ...(params.sessionStatusAvailable ? ["For the exact current time, use `session_status`."] : []),
+  ];
+  return lines.join("\n");
 }
 
 function normalizeTimestamp(
