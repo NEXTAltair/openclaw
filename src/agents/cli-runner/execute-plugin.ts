@@ -513,7 +513,7 @@ export async function executePluginOwnedProcess(params: {
           }
         : {}),
       worktrees: worktreeOwner.capability,
-      reviewFinalAnswer: createFinalizeReview({ context: params.context, cwd }),
+      ...createFinalizeReview({ context: params.context, cwd }),
       requestToolPermission: AsyncLocalStorage.bind(requestToolPermission),
       requestUserInput: AsyncLocalStorage.bind(
         createPluginUserInputHandler({

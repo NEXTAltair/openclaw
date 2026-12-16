@@ -3,7 +3,7 @@ import type { CliBackendUserInputResult } from "../../plugins/cli-backend.types.
 import { runAgentHarnessBeforeAgentFinalizeHook } from "../harness/lifecycle-hook-helpers.js";
 import type { PreparedCliRunContext } from "./types.js";
 
-export function createFinalizeReview(params: {
+function makeFinalizeReview(params: {
   context: PreparedCliRunContext;
   cwd: string;
 }) {
@@ -41,4 +41,8 @@ export function createFinalizeReview(params: {
 
 export function cancelUserInput(message: string): CliBackendUserInputResult {
   return { status: "cancelled", message };
+}
+
+export function createFinalizeReview(params: Parameters<typeof makeFinalizeReview>[0]) {
+  return { reviewFinalAnswer: makeFinalizeReview(params) };
 }
