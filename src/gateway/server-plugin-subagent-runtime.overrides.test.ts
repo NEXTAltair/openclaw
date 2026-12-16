@@ -69,7 +69,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function run(override: { provider?: string; model?: string }) {
+function run(override: { provider?: string; model?: string; thinking?: string }) {
   setRuntimeConfigSnapshot(config);
   const context = { getRuntimeConfig: () => config } as GatewayRequestContext;
   const runtime = createGatewaySubagentRuntime(
@@ -86,6 +86,20 @@ function run(override: { provider?: string; model?: string }) {
 }
 
 describe("plugin subagent initial override policy", () => {
+  it.each(["high", "off", undefined])(
+    "forwards thinking %s to the initial agent turn",
+    async (thinking) => {
+      await expect(run({ thinking })).resolves.toMatchObject({ runId: "override-run" });
+      const [method, request] = dispatch.mock.calls[0]!;
+      expect(method).toBe("agent");
+      if (thinking === undefined) {
+        expect(request).not.toHaveProperty("thinking");
+      } else {
+        expect(request.thinking).toBe(thinking);
+      }
+    },
+  );
+
   it("checks the exact configured execution target", async () => {
     await expect(run({ provider: "fixture", model: "literal" })).rejects.toThrow(
       /not allowlisted/u,

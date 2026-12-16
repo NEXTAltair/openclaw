@@ -395,6 +395,24 @@ export function registerWorkboardGatewayMethods(params: {
       ? normalizeOptionalString(requestParams.provider)
       : undefined;
     const model = options.directCard ? normalizeOptionalString(requestParams.model) : undefined;
+    const readThinking = (field: "thinking" | "thinkingLevel") => {
+      const value = requestParams[field];
+      if (value === undefined) {
+        return undefined;
+      }
+      const level =
+        typeof value === "string" ? api.runtime.agent.normalizeThinkingLevel(value) : undefined;
+      if (!level) {
+        throw new Error(`${field} must be a valid thinking level.`);
+      }
+      return level;
+    };
+    const thinking = options.directCard ? readThinking("thinking") : undefined;
+    const thinkingLevel = options.directCard ? readThinking("thinkingLevel") : undefined;
+    if (thinking && thinkingLevel && thinking !== thinkingLevel) {
+      throw new Error("thinking and thinkingLevel must match when both are provided.");
+    }
+    const workerThinking = thinking ?? thinkingLevel;
     const result = await dispatchAndStartWorkboardCards({
       store,
       subagent: api.runtime.subagent,
@@ -405,6 +423,7 @@ export function registerWorkboardGatewayMethods(params: {
         ...(maxStarts !== undefined ? { maxStarts } : {}),
         ...(provider ? { provider } : {}),
         ...(model ? { model } : {}),
+        ...(workerThinking ? { thinking: workerThinking } : {}),
         materializeWorktree: true,
         assertOwnerCurrent: sessionMutationCommitGuard,
         resolveAgentWorkspace: (agentId) =>

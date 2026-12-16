@@ -22,6 +22,7 @@ function createGateway({
   sessionsBoard,
   run,
   workspace = false,
+  agent,
   worktrees,
   gateway,
 }: {
@@ -30,6 +31,7 @@ function createGateway({
   sessionsBoard?: Parameters<typeof registerWorkboardGatewayMethods>[0]["sessionsBoard"];
   run?: SubagentRun;
   workspace?: boolean;
+  agent?: Pick<OpenClawPluginApi["runtime"]["agent"], "normalizeThinkingLevel">;
   worktrees?: OpenClawPluginApi["runtime"]["worktrees"];
 } = {}) {
   const { methods, registerGatewayMethod } = createGatewayMethodCapture();
@@ -44,6 +46,7 @@ function createGateway({
             },
           }
         : { state: { openKeyedStore: vi.fn() } }),
+      ...(agent ? { agent } : {}),
       gateway,
       ...(run ? { subagent: { run } } : {}),
       ...(worktrees ? { sandbox: createSandboxRuntime(true), worktrees } : {}),
@@ -637,6 +640,63 @@ describe("workboard gateway methods", () => {
       metadata: { attempts: persisted?.metadata?.attempts },
     });
   });
+
+  it.each([
+    [{ thinking: "high" }, "high"],
+    [{ thinkingLevel: "off" }, "off"],
+    [{ thinking: "HIGH", thinkingLevel: "high" }, "high"],
+    [{}, undefined],
+  ] as const)("passes exact-card thinking %j to the worker", async (input, expected) => {
+    const run = vi.fn<SubagentRun>(async () => ({ runId: "accepted" }));
+    const { invoke, store } = createGateway({
+      run,
+      agent: {
+        normalizeThinkingLevel: (raw) => {
+          const level = raw?.toLowerCase();
+          return level === "high" || level === "off" ? level : undefined;
+        },
+      },
+    });
+    const card = await store.create({
+      title: "Exact start",
+      status: "ready",
+      workspaceAccess: { unrestricted: true },
+    });
+
+    const result = await invoke("cards.start", { id: card.id, ...input });
+    expect(result.ok).toBe(true);
+    expect(run).toHaveBeenCalledTimes(1);
+    const [worker] = run.mock.calls[0]!;
+    if (expected === undefined) {
+      expect(worker).not.toHaveProperty("thinking");
+    } else {
+      expect(worker.thinking).toBe(expected);
+    }
+  });
+
+  it.each([
+    [{ thinking: 3 }, /thinking must be a valid thinking level/],
+    [{ thinkingLevel: "unknown" }, /thinkingLevel must be a valid thinking level/],
+    [{ thinking: "high", thinkingLevel: "off" }, /thinking and thinkingLevel must match/],
+  ] as const)(
+    "rejects invalid thinking input %j before changing the card",
+    async (input, message) => {
+      const run = vi.fn<SubagentRun>();
+      const { invoke, store } = createGateway({
+        run,
+        agent: {
+          normalizeThinkingLevel: (raw) => (raw === "high" || raw === "off" ? raw : undefined),
+        },
+      });
+      const card = await store.create({ title: "Invalid thinking", status: "todo" });
+
+      const result = await invoke("cards.start", { id: card.id, ...input });
+      expect(result.ok).toBe(false);
+      expect(result.error).toMatchObject({ message: expect.stringMatching(message) });
+      expect(run).not.toHaveBeenCalled();
+      await expect(store.get(card.id)).resolves.toEqual(card);
+    },
+  );
 
   it("returns an actionable exact-card admission failure", async () => {
     const run = vi.fn();

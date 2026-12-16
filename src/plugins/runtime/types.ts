@@ -25,6 +25,8 @@ type SubagentRunParams = {
   toolsAlsoAllow?: string[];
   provider?: string;
   model?: string;
+  /** Thinking level passed to the Gateway agent turn. */
+  thinking?: string;
   extraSystemPrompt?: string;
   promptMode?: "minimal";
   lane?: string;
