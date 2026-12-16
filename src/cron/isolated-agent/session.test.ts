@@ -31,7 +31,6 @@ function resolveWithStoredEntry(params?: {
   forceNew?: boolean;
   fresh?: boolean;
   exactRunSession?: boolean;
-  inferenceCaptured?: boolean;
   restoreArchived?: boolean;
   sessionGroup?: string;
 }) {
@@ -57,7 +56,6 @@ function resolveWithStoredEntry(params?: {
     nowMs: NOW_MS,
     forceNew: params?.forceNew,
     exactRunSession: params?.exactRunSession,
-    inferenceCaptured: params?.inferenceCaptured,
     restoreArchived: params?.restoreArchived,
     store,
     lifecycleTimestamps: {},
