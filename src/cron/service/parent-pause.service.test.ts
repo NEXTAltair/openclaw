@@ -41,7 +41,7 @@ it.each([false, true])("handles a missing parent (command=%s)", async (command) 
         : { onEvent: (event: CronEvent) => events.push(event), enqueueSessionEvent }),
       admitScheduledOccurrence: async () => ({
         ...unadmittedScheduledOccurrence("parent gone"),
-        pause: { reason: command ? "removed" : "archived", parentSessionKey: PARENT_KEY },
+        pause: { reason: "removed", parentSessionKey: PARENT_KEY },
       }),
     });
     await saveCronStore(storePath, { version: 1, jobs: [job] });

@@ -90,7 +90,6 @@ type ParentEntry = Pick<
   SessionEntry,
   | "sessionId"
   | "lifecycleRevision"
-  | "archivedAt"
   | "spawnedWorkspaceDir"
   | "spawnedCwd"
   | "worktree"
@@ -114,7 +113,6 @@ export function parentRowFactsFromEntry(
   return {
     sessionId: entry.sessionId,
     ...(entry.lifecycleRevision ? { lifecycleRevision: entry.lifecycleRevision } : {}),
-    archived: typeof entry.archivedAt === "number",
     ...(workspaceDir ? { workspaceDir } : {}),
     ...(entry.spawnedCwd ? { cwd: entry.spawnedCwd } : {}),
     ...(worktreePath ? { worktree: { path: worktreePath, exists: worktreeExists } } : {}),

@@ -123,7 +123,6 @@ type LiveScheduledParentRow = Readonly<{
   missing?: false;
   sessionId: string;
   lifecycleRevision?: string;
-  archived: boolean;
   workspaceDir?: string;
   cwd?: string;
   worktree?: Readonly<{ path: string; exists: boolean }>;
@@ -145,7 +144,7 @@ export type ScheduledAdmissionFacts = Readonly<{
   operatorGrant?: Pick<TurnGrant, "owner">;
 }>;
 
-type ScheduledParentUnavailableReason = "removed" | "archived" | "worktree-missing";
+type ScheduledParentUnavailableReason = "removed" | "worktree-missing";
 
 export type ScheduledExecutionContextResult =
   | Readonly<{ status: "ready"; facts: ScheduledExecutionFacts }>
@@ -262,11 +261,8 @@ export function resolveScheduledPrincipal(
 
 export function classifyScheduledParent(
   row: ScheduledParentRowFacts,
-): "removed" | "archived" | LiveScheduledParentRow {
-  if (row.missing) {
-    return "removed";
-  }
-  return row.archived ? "archived" : row;
+): "removed" | LiveScheduledParentRow {
+  return row.missing ? "removed" : row;
 }
 
 function resolveAuthority(

@@ -8,12 +8,17 @@ import {
 } from "./service.pr-automation.test-support.js";
 import { expectDefined } from "@openclaw/normalization-core";
 import { expect, it, onTestFinished, vi } from "vitest";
-import type { RunEmbeddedAgentParams } from "../agents/embedded-agent-runner/run/params.js";
+import { commandResult } from "../agents/github-identity.test-support.js";
+import { git as fixtureGit } from "../agents/worktrees/git-fixture.test-support.js";
+import * as publicationTransport from "../gateway/github-publication-git-transport.js";
+import { readPublicationCommit } from "../gateway/github-publication-git.test-support.js";
+import { readGitHubPublicationRequestAsync } from "../gateway/github-publication-store-async.js";
 import { createGitHubPublicationCoordinator } from "../gateway/github-publication.js";
 import { SESSION_ID } from "../gateway/server-methods/requester-cron-authority.test-support.js";
 import { sessionMutationHandlers } from "../gateway/server-methods/sessions-mutations.js";
 import { createWorkerSessionPlacementStore } from "../gateway/worker-environments/placement-store.js";
-import { createDeferredCore } from "../shared/deferred.js";
+import { readGitHubPublicationSessionLifecycleInWorker } from "../state/github-publication-session-lifecycles.js";
+import { setCanonicalUserProfileRole } from "../state/user-profile-writes.js";
 import { runEmbeddedAgentMock } from "./isolated-agent/run.test-harness.js";
 const patchSession = expectDefined(sessionMutationHandlers["sessions.patch"], "sessions.patch");
 
@@ -178,76 +183,40 @@ it("transports direct UI autoFix for only the selected PR across session replace
 it.each([false, true])(
   "existing archive API checks the scheduled recipe's exact identity (replaced=%s)",
   async (replaced) => {
-    const fixture = await createFixture("autoArchive", false);
+    await using fixture = await createFixture("autoArchive", false);
     const respond = vi.fn();
-    const releaseCore = createDeferredCore();
-    const releaseArchiveEffects = createDeferredCore();
-    const cron = fixture.creator.context.cron;
-    const updateWithPrecondition = cron.updateWithPrecondition.bind(cron);
-    const archiveUpdate = !replaced
-      ? vi.spyOn(cron, "updateWithPrecondition").mockImplementation(async (...args) => {
-          const result = await updateWithPrecondition(...args);
-          await releaseArchiveEffects.promise;
-          return result;
-        })
-      : undefined;
-    let archiveRequest: Promise<void> | undefined;
-    runEmbeddedAgentMock.mockImplementation(async (params: RunEmbeddedAgentParams) => {
+    runEmbeddedAgentMock.mockImplementation(async (params) => {
       const target = readRecipeTarget(params.prompt);
       const patch = {
         key: target.sessionKey,
         expectedSessionId: expectDefined(target.sessionId, "archive incarnation"),
         archived: true,
       };
-      archiveRequest = Promise.resolve(
-        patchSession({ ...fixture.rpc("sessions.patch", patch), respond }),
-      );
-      await archiveRequest;
-      if (!replaced) {
-        await releaseCore.promise;
-      }
+      await patchSession({ ...fixture.rpc("sessions.patch", patch), respond });
       return agentResult();
     });
-    try {
-      if (replaced) {
-        await fixture.seed(replacementSession);
-      }
-      await fixture.execution.update(fixture.selected.id, { enabled: true });
-      const event = await fixture.tick(false);
-      releaseArchiveEffects.resolve();
-      expect(event).toMatchObject({
-        jobId: fixture.selected.id,
-        ...(replaced
-          ? { status: "ok" }
-          : { status: "error", error: "Cron job disabled by operator." }),
-      });
-      expect(runEmbeddedAgentMock).toHaveBeenCalledOnce();
-      await expectDefined(archiveRequest, "archive request");
-      const stored = accessor.loadSessionEntry(fixture.sessionRef);
-      if (replaced) {
-        expect(respond).toHaveBeenCalledWith(
-          false,
-          undefined,
-          expect.objectContaining({ details: { reason: "session-changed" } }),
-        );
-        expect(stored).toMatchObject({ sessionId: replacementSession });
-        expect(stored?.archivedAt).toBeUndefined();
-      } else {
-        expect(respond).toHaveBeenCalledWith(true, expect.anything(), undefined);
-        expect(stored).toMatchObject({ sessionId: SESSION_ID, archivedAt: expect.any(Number) });
-        const stopped = vi.fn();
-        const teardown = fixture.stop().then(stopped);
-        expect((await fixture.creator.read()).every((job) => !job.enabled)).toBe(true);
-        expect(stopped).not.toHaveBeenCalled();
-        releaseCore.resolve();
-        await teardown;
-        expect(stopped).toHaveBeenCalledOnce();
-      }
-    } finally {
-      releaseArchiveEffects.resolve();
-      releaseCore.resolve();
-      await fixture.stop();
-      archiveUpdate?.mockRestore();
+    if (replaced) {
+      await fixture.seed(replacementSession);
+    }
+    await fixture.execution.update(fixture.selected.id, { enabled: true });
+    const event = await fixture.tick();
+    expect(event).toMatchObject({ jobId: fixture.selected.id });
+    expect(runEmbeddedAgentMock).toHaveBeenCalledOnce();
+    const stored = accessor.loadSessionEntry(fixture.sessionRef);
+    if (replaced) {
+      expect(event?.status).toBe("ok");
+      expect(respond).toHaveBeenCalledWith(
+        false,
+        undefined,
+        expect.objectContaining({ details: { reason: "session-changed" } }),
+      );
+      expect(stored).toMatchObject({ sessionId: replacementSession });
+      expect(stored?.archivedAt).toBeUndefined();
+    } else {
+      expect(respond).toHaveBeenCalledWith(true, expect.anything(), undefined);
+      expect(stored).toMatchObject({ sessionId: SESSION_ID, archivedAt: expect.any(Number) });
+      const jobs = await fixture.creator.read();
+      expect(jobs.find((job) => job.id === fixture.selected.id)).toMatchObject({ enabled: true });
     }
   },
 );
