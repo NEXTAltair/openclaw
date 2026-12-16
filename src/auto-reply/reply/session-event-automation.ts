@@ -8,6 +8,10 @@ import {
   mergeCronRunDiagnostics,
 } from "../../cron/run-diagnostics.js";
 import { projectCronRunUsage } from "../../cron/run-telemetry.js";
+import {
+  CRON_SELECTED_CONVERSATION_UNBOUND_MESSAGE,
+  resolveCronSelectedConversation,
+} from "../../cron/session-target.js";
 import { OperatorRefusalError } from "../../gateway/operator-refusal.js";
 import { consumeCronNextCheckProposal } from "../../infra/agent-run-registry.automation.js";
 import { getAgentRunContext } from "../../infra/agent-run-registry.js";
@@ -167,6 +171,7 @@ export async function settleSessionEventTurn(params: {
     | "sourceDeliveryOutcome"
     | "automationResult"
     | "conversationResultCommitted"
+    | "selectedConversationDelivery"
   >
 > {
   const { automation, runId, deliveryEvidence, turnStartedAtMs } = params;
@@ -251,21 +256,21 @@ export async function settleSessionEventTurn(params: {
     },
   };
 
-  const payloads = selectAutomationReplyPayloads(
+  const visiblePayloads = selectAutomationReplyPayloads(
     deliveryEvidence?.payloads ?? [],
     settled.automationResult.result?.outcome === "no_change",
     deliveryEvidence?.meta?.terminalReply?.disposition === "silent",
-  ).filter(
+  ).filter((payload) => !shouldSuppressReasoningPayload(payload) && isRenderablePayload(payload));
+  // Source-reply mirrors satisfy only the execution transcript, not another destination.
+  const payloads = visiblePayloads.filter(
     (payload) =>
-      !shouldSuppressReasoningPayload(payload) &&
-      isRenderablePayload(payload) &&
       getReplyPayloadMetadata(payload)?.sourceReplyTranscriptMirror?.sessionKey !==
-        params.sessionKey,
+      params.sessionKey,
   );
   if (
     params.outcome === "completed" &&
     !hasPendingAutomationContinuation(deliveryEvidence?.meta) &&
-    payloads.length > 0
+    visiblePayloads.length > 0
   ) {
     const binding = params.binding;
     if (!binding?.sessionId) {
@@ -284,20 +289,23 @@ export async function settleSessionEventTurn(params: {
         automation.deliveryAttemptFence?.assertCurrent();
       },
     };
-    let committed = await commitCronConversationResult({
-      config: params.config,
-      agentId: params.agentId,
-      jobId: automation.job.id,
-      runStartedAt,
-      idempotencyKey: `cron-current-completion:${runId}`,
-      turn,
-      conversation: { sessionKey: params.sessionKey },
-      displayOnly: true,
-      payloads,
-      signal: params.signal,
-      deliveryAttemptFence,
-    });
-    if (committed.ok && automation.resultConversation) {
+    let committed: Awaited<ReturnType<typeof commitCronConversationResult>> =
+      payloads.length === 0
+        ? { ok: true, skipped: true }
+        : await commitCronConversationResult({
+            config: params.config,
+            agentId: params.agentId,
+            jobId: automation.job.id,
+            runStartedAt,
+            idempotencyKey: `cron-current-completion:${runId}`,
+            turn,
+            conversation: { sessionKey: params.sessionKey },
+            displayOnly: true,
+            payloads,
+            signal: params.signal,
+            deliveryAttemptFence,
+          });
+    if (payloads.length > 0 && committed.ok && automation.resultConversation) {
       settled.automationResult.diagnostics = mergeCronRunDiagnostics(
         settled.automationResult.diagnostics,
         committed.diagnostics,
@@ -324,7 +332,80 @@ export async function settleSessionEventTurn(params: {
         committed.diagnostics,
       );
     }
-    return { ...settled, conversationResultCommitted: committed.skipped ? undefined : true };
+    const executionResult = {
+      ...settled,
+      conversationResultCommitted: committed.skipped ? undefined : (true as const),
+    };
+    const selected =
+      automation.job.delivery?.mode === "announce"
+        ? resolveCronSelectedConversation(automation.job)
+        : undefined;
+    if (selected === undefined) {
+      return executionResult;
+    }
+    // A selected announcement is a second result destination, not permission to replace
+    // the persistent execution's settled reply or inherit its remembered transport.
+    try {
+      if (selected === null) {
+        throw new Error(CRON_SELECTED_CONVERSATION_UNBOUND_MESSAGE);
+      }
+      if (
+        selected.sessionKey === params.sessionKey &&
+        selected.sessionId === binding.sessionId &&
+        selected.lifecycleRevision === binding.lifecycleRevision
+      ) {
+        const alreadyMirrored =
+          payloads.length === 0 &&
+          visiblePayloads.some((payload) => {
+            const mirror = getReplyPayloadMetadata(payload)?.sourceReplyTranscriptMirror;
+            return Boolean(mirror?.text?.trim() || mirror?.mediaUrls?.some((url) => url.trim()));
+          });
+        if (committed.skipped && !alreadyMirrored) {
+          throw new Error("selected result has no conversation projection");
+        }
+        return { ...executionResult, selectedConversationDelivery: { status: "delivered" } };
+      }
+      const delivered = await commitCronConversationResult({
+        config: params.config,
+        agentId: params.agentId,
+        jobId: automation.job.id,
+        runStartedAt: automation.job.state.runningAtMs ?? params.runStartedAt,
+        conversation: selected,
+        payloads: visiblePayloads,
+        signal: params.signal,
+        deliveryAttemptFence: {
+          beforeAttempt: async () => {
+            await params.prepareCurrent();
+            await automation.beforeDeliver?.();
+            params.assertCurrent();
+          },
+          assertCurrent: () => {
+            params.assertCurrent();
+            automation.deliveryAttemptFence?.assertCurrent();
+            automation.assertDeliveryCurrent?.();
+          },
+        },
+      });
+      if (!delivered.ok) {
+        throw new Error(delivered.reason);
+      }
+      if (delivered.skipped) {
+        throw new Error("selected result has no conversation projection");
+      }
+      executionResult.automationResult.diagnostics = mergeCronRunDiagnostics(
+        executionResult.automationResult.diagnostics,
+        delivered.diagnostics,
+      );
+      return { ...executionResult, selectedConversationDelivery: { status: "delivered" } };
+    } catch (error) {
+      return {
+        ...executionResult,
+        selectedConversationDelivery: {
+          status: "not-delivered",
+          error: error instanceof Error ? error.message : String(error),
+        },
+      };
+    }
   }
   return settled;
 }

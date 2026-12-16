@@ -40,6 +40,7 @@ import { prepareCronCreatorSession } from "./cron-creator-session.js";
 import { isCronInvalidRequestError } from "./cron-error-classification.js";
 import {
   captureCronCreatorSession,
+  captureCronDeliveryConversation,
   requiresExplicitAgentRuntimeToolsAllow,
   normalizeCronAddRequest,
   prepareCronModelSelectionGuard,
@@ -173,6 +174,7 @@ export const cronAddHandler: GatewayRequestHandler = async (request) => {
   let creatorOptions: Awaited<ReturnType<typeof captureCronCreatorSession>> | undefined;
   let creatorAuthority: AdmittedRunOperatorAuthority | undefined;
   let assertPersonalModelSelectionCurrent: (() => void) | undefined;
+  let deliveryConversation: Awaited<ReturnType<typeof captureCronDeliveryConversation>>;
   const commitGuard = () => {
     commandCreation.creation?.assertCurrent();
     assertMutationCurrent();
@@ -211,6 +213,14 @@ export const cronAddHandler: GatewayRequestHandler = async (request) => {
       { ...jobCreate, createdActor: creatorOptions.createdActor },
       context.cron.getDefaultAgentId(),
     );
+    deliveryConversation = await captureCronDeliveryConversation({
+      cfg,
+      job: jobCreate,
+      defaultAgentId: context.cron.getDefaultAgentId(),
+    });
+    if (deliveryConversation && jobCreate.delivery) {
+      jobCreate.delivery = { ...jobCreate.delivery, sessionKey: deliveryConversation.sessionKey };
+    }
   } catch (err) {
     creatorOptions?.disposeOperatorSource?.();
     respondInvalidCronParams(respond, "cron.add", formatErrorMessage(err));
@@ -284,6 +294,7 @@ export const cronAddHandler: GatewayRequestHandler = async (request) => {
         ...jobCreate,
         sourceConversation: creatorOptions.sourceConversation,
         createdActor: creatorOptions.createdActor,
+        deliveryConversation,
       },
     });
     const streamSandbox = execPolicy?.sandboxContext
@@ -323,6 +334,7 @@ export const cronAddHandler: GatewayRequestHandler = async (request) => {
           enabledExplicit,
           keepDeclarationFor,
           ...creatorOptions,
+          ...(deliveryConversation ? { deliveryConversation } : {}),
           ...(commandCreation.creation
             ? {
                 pluginCommand: commandCreation.creation.envelope,

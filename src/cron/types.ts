@@ -57,6 +57,11 @@ export type CronDelivery = {
   to?: string;
   threadId?: string | number;
   accountId?: string;
+  /**
+   * Internal conversation that receives announce results and primary-route failure notices
+   * instead of the creating conversation or a channel. The host captures its generation.
+   */
+  sessionKey?: string;
   bestEffort?: boolean;
   completionDestination?: CronCompletionDestination;
   failureDestination?: CronFailureDestination;
@@ -86,6 +91,7 @@ export type CronDeliveryPatch = Partial<Pick<CronDelivery, "mode" | "bestEffort"
   to?: string | null;
   threadId?: string | number | null;
   accountId?: string | null;
+  sessionKey?: string | null;
   completionDestination?: CronCompletionDestination | null;
   failureDestination?: CronFailureDestinationPatch | null;
 };
@@ -362,6 +368,12 @@ export type CronJob = CronJobBase<
   state: CronJobState;
 };
 
+export type CronConversationBinding = {
+  sessionKey: string;
+  sessionId: string;
+  lifecycleRevision?: string;
+};
+
 export type CronToolsAllowProvenance =
   | {
       version: 1;
@@ -395,11 +407,8 @@ export type CronStoredJob = Omit<CronJob, "streamExecutionHost" | "payloadSource
   useTransferredOwnerAccount?: true;
   inferenceBinding?: import("./inference-binding.js").CronInferenceBinding;
   systemEventAccount?: "session";
-  sourceConversation?: {
-    sessionKey: string;
-    sessionId: string;
-    lifecycleRevision?: string;
-  };
+  sourceConversation?: CronConversationBinding;
+  deliveryConversation?: CronConversationBinding;
   streamOperatorSource?: import("./stream-operator-source.js").CronStreamOperatorSource;
   streamSandbox?: CronStreamSandboxTarget;
   skillLibrarySelections?: SessionEntry["skillLibrarySelections"];

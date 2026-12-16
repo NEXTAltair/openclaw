@@ -319,6 +319,8 @@ export type CronServiceDeps = {
     accountId?: string;
     threadId?: string | number;
     inheritSessionThread?: false;
+    alternateRoute?: boolean;
+    notice?: "auto-disabled";
     onDeliverySettled: (outcome: CronFailureNotificationDelivery) => Promise<void>;
   }) => Promise<void>;
   failureRepairTimeoutMs?: number;
@@ -641,6 +643,7 @@ export type CronUpdateOptions = Pick<
   | "commitGuard"
   | "captureRuntimeAuthority"
   | "inferenceBinding"
+  | "deliveryConversation"
   | "execPolicy"
   | "streamExecApproval"
   | "streamSandbox"

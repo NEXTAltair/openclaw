@@ -18,7 +18,6 @@ import { SessionWorkStartError } from "../../config/sessions/session-work-start.
 import { runWithoutOwnedSessionTranscriptWrites } from "../../config/sessions/transcript-write-context-store.js";
 import { resolveCronCreatorActor } from "../../cron/creator-actor.js";
 import { resolveCronAuthRecovery } from "../../cron/run-auth-recovery.js";
-import { resolveCronRunToolsAllow } from "../../cron/tools-allow.js";
 import { hasInternalHookListeners } from "../../hooks/internal-hooks.js";
 import { isOperatorAuthorityUnavailable } from "../../infra/operator-authority-error.js";
 import type { SourceDeliveryOutcome } from "../../infra/outbound/source-delivery-plan.types.js";
@@ -76,8 +75,8 @@ import {
   readSessionEventTargetProducingRunModel,
   readSessionEventTargetRequesterOrigin,
   readSessionEventTargetRequesterSteerEligible,
-  intersectSessionEventToolsAllow,
   prepareSessionEventTargetForHost,
+  resolveSessionEventToolsAllow,
 } from "./session-event-target.js";
 import {
   createSessionEventReadmission,
@@ -182,6 +181,7 @@ export function enqueueSessionEventForHost(
   let inputRecorder: UserTurnTranscriptRecorder | undefined;
   let conversationResultCommitted: true | undefined;
   let previouslyCommitted: true | undefined;
+  let selectedConversationDelivery: SessionEventOutcome["selectedConversationDelivery"];
   let deliverySuppressionReason: NormalizeReplySkipReason | undefined;
   let failure: Error | string | undefined;
   let genericFailure: string | undefined;
@@ -194,11 +194,7 @@ export function enqueueSessionEventForHost(
   let settings = options.expectedTarget?.settings;
   let checkedSettings: typeof settings | null = null;
   let isDeletionBlocked: (() => boolean) | undefined;
-  const jobTools = options.scheduledAutomation
-    ? resolveCronRunToolsAllow(options.scheduledAutomation.job)
-    : undefined;
-  const producerTools = options.expectedTarget?.toolsAllow;
-  const toolsAllow = intersectSessionEventToolsAllow(jobTools, producerTools);
+  const toolsAllow = resolveSessionEventToolsAllow(options);
   const assertOwnerCurrent = () => {
     if (settlement === "finished") {
       throw new Error("Session event occurrence is settled");
@@ -497,6 +493,7 @@ export function enqueueSessionEventForHost(
         interruptedByRestart: terminalOutcome.stopReason === "restart",
         delivered: delivery.delivered,
         conversationResultCommitted,
+        selectedConversationDelivery,
         deliveryAttempted: delivery.deliveryAttempted,
         deliveryAmbiguous: delivery.deliveryAmbiguous,
         deliveryError: delivery.deliveryError,
@@ -854,6 +851,7 @@ export function enqueueSessionEventForHost(
                 ...(nextCheckMs !== undefined ? { nextCheck: { delayMs: nextCheckMs } } : {}),
               });
             }
+            selectedConversationDelivery = terminal.selectedConversationDelivery;
             delivery.delivered ||= sourceDeliveryOutcome?.satisfiesSourceDelivery === true;
           },
         },

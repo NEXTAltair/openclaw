@@ -464,6 +464,7 @@ export function applyJobPatch(
         authoredDelivery.to !== undefined ||
         authoredDelivery.threadId !== undefined ||
         authoredDelivery.accountId !== undefined ||
+        authoredDelivery.sessionKey !== undefined ||
         authoredDelivery.completionDestination !== undefined)
     ) {
       assertDeliverySupport({
@@ -473,7 +474,15 @@ export function applyJobPatch(
       });
     }
     const failureDestination = job.delivery?.failureDestination;
-    job.delivery = failureDestination ? { mode: "none", failureDestination } : undefined;
+    const sessionKey = job.delivery?.sessionKey;
+    job.delivery =
+      failureDestination || sessionKey !== undefined
+        ? {
+            mode: "none",
+            ...(failureDestination ? { failureDestination } : {}),
+            ...(sessionKey !== undefined ? { sessionKey } : {}),
+          }
+        : undefined;
   }
   if (patch.state) {
     if (job.requiresOperatorSource && Object.hasOwn(patch.state, "triggerState")) {

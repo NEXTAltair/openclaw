@@ -25,7 +25,10 @@ import { createCronExecutionId } from "../cron/run-id.js";
 import type { CronEvent, CronService } from "../cron/service.js";
 import { resolveCronFailureAlertSessionRoute } from "../cron/service/notification-intents.js";
 import type { CronFailureRepairRequest, CronServiceDeps } from "../cron/service/state.js";
-import { resolveCronDeliverySessionKey } from "../cron/session-target.js";
+import {
+  CRON_SELECTED_CONVERSATION_UNBOUND_MESSAGE,
+  resolveCronDeliverySessionKey,
+} from "../cron/session-target.js";
 import type {
   CronFailureNotificationDelivery,
   CronJob,
@@ -465,12 +468,28 @@ async function sendGatewayCronFailureAlertUnderAdmission(
       return { kind: "settled", outcome: { delivered: true, status: "delivered" } };
     }
 
+    const alertPayload = params.notice
+      ? params.payload
+      : {
+          ...params.payload,
+          text: appendCronFailureAlertDetails(
+            params.payload.text ?? "",
+            params.runAtMs,
+            runtimeConfig,
+          ),
+        };
+    // Only primary-route notices use the selected conversation. An explicit alternate route
+    // may also resolve to "last" without a recipient, so preserve the policy decision rather
+    // than inferring it from coordinates. An uncaptured primary selection fails closed.
+    const conversation =
+      !params.alternateRoute && params.channel === "last" && !params.to && !params.accountId
+        ? params.job.deliveryConversation
+        : undefined;
+    if (conversation === null) {
+      throw new Error(CRON_SELECTED_CONVERSATION_UNBOUND_MESSAGE);
+    }
     const abortController = new AbortController();
     const deliveryTimeoutError = new Error("cron: failure alert announcement timed out");
-    const payload = {
-      ...params.payload,
-      text: appendCronFailureAlertDetails(params.payload.text ?? "", params.runAtMs, runtimeConfig),
-    };
     const result = await withTimeout(
       (async () => {
         const route = {
@@ -484,6 +503,26 @@ async function sendGatewayCronFailureAlertUnderAdmission(
           accountId: params.accountId,
           threadId: params.threadId,
         };
+        if (conversation) {
+          if (params.runAtMs === undefined) {
+            throw new Error("cron failure alert is missing its run time");
+          }
+          const committed = await commitCronConversationResult({
+            config: runtimeConfig,
+            agentId,
+            jobId: params.job.id,
+            runStartedAt: params.runAtMs,
+            conversation,
+            payloads: [alertPayload],
+            signal: abortController.signal,
+            deliveryAttemptFence: null,
+            idempotencyKey: `cron-${params.notice ?? "failure-alert"}:${createCronExecutionId(params.job.id, params.runAtMs)}`,
+          });
+          if (!committed.ok) {
+            throw new Error(committed.reason);
+          }
+          return { status: "sent" as const };
+        }
         const session = resolveCronFailureAlertSessionRoute(params.job, agentId, route);
         const conversationKey =
           session.conversationKey ??
@@ -518,7 +557,7 @@ async function sendGatewayCronFailureAlertUnderAdmission(
             runStartedAt: params.runAtMs ?? params.job.state.lastRunAtMs ?? Date.now(),
             idempotencyKey: `cron-failure-alert:${params.job.id}:${params.job.state.lastFailureNotificationId ?? params.runAtMs}`,
             conversation: { sessionKey: conversationKey },
-            payloads: [payload],
+            payloads: [alertPayload],
             signal: abortController.signal,
             deliveryAttemptFence: null,
           });
@@ -535,7 +574,7 @@ async function sendGatewayCronFailureAlertUnderAdmission(
           jobName: params.job.name,
           target: resolved,
           transcriptRoute: resolved.sessionRoute,
-          payload,
+          payload: alertPayload,
           inspectionUrl: resolveControlUiAutomationRunUrl(runtimeConfig, {
             jobId: params.job.id,
             runId:
@@ -598,6 +637,7 @@ export function dispatchGatewayCronFinishedNotifications(params: {
   if (
     params.job &&
     params.resolveCronAgent &&
+    params.job.delivery?.mode !== "none" &&
     !params.quietTrigger &&
     !params.admissionDeferredReason &&
     ((params.evt.status === "skipped" &&

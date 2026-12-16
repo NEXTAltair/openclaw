@@ -163,26 +163,34 @@ export async function assertHumanCronTargetAccess(
   next: CronStoredJob,
   defaultAgentId?: string,
   newExecution = false,
+  patch?: CronJobPatch,
 ): Promise<void> {
   if (!isDirectCronOwnerClient(client) || client?.connect?.scopes?.includes("operator.admin")) {
     return;
   }
-  if (
-    !newExecution &&
-    previous.agentId === next.agentId &&
-    previous.sessionKey === next.sessionKey &&
-    previous.sessionTarget === next.sessionTarget
-  ) {
-    return;
+  const retargeted =
+    newExecution ||
+    previous.agentId !== next.agentId ||
+    previous.sessionKey !== next.sessionKey ||
+    previous.sessionTarget !== next.sessionTarget;
+  // The Gateway captures delivery.sessionKey when it is set or when its agent changes.
+  const destination =
+    typeof patch?.delivery?.sessionKey === "string" || previous.agentId !== next.agentId
+      ? next.delivery?.sessionKey
+      : undefined;
+  if (!retargeted && destination === undefined) {
+    return undefined;
   }
   const agentId = resolveCronJobEffectiveAgentId(next, defaultAgentId);
-  const sessionKey =
-    next.sessionTarget === "main"
+  const executionKey = !retargeted
+    ? undefined
+    : next.sessionTarget === "main"
       ? resolveAgentMainSessionKey({ cfg, agentId })
       : (resolveCronSessionTargetSessionKey(next.sessionTarget) ?? next.sessionKey);
   const profiles = await prepareSessionSharingProfiles(client);
   const keys = new Set([
-    sessionKey,
+    executionKey,
+    destination,
     ...(newExecution ? [next.sourceConversation?.sessionKey, next.owner?.sessionKey] : []),
   ]);
   const reads: SessionFactsRead<PreparedSessionSourceFacts>[] = [];

@@ -33,7 +33,7 @@ export function resolveCronDeliveryDefaultsScope(
 }
 
 type CronDeliveryRouteFields = Partial<
-  Record<"target" | "channel" | "to" | "threadId" | "accountId", unknown>
+  Record<"target" | "channel" | "to" | "threadId" | "accountId" | "sessionKey", unknown>
 >;
 
 export function cronDeliveryUsesDefaultDestination(
@@ -46,13 +46,14 @@ export function cronDeliveryUsesDefaultDestination(
   const delivery = job.delivery;
   return (
     !delivery ||
-    !hasExplicitCronDeliveryTarget({
-      target: delivery.target === "owner" ? "owner" : undefined,
-      channel: normalizeMessageChannel(normalizeOptionalString(delivery.channel)),
-      to: normalizeOptionalString(delivery.to),
-      threadId: normalizeOptionalThreadValue(delivery.threadId),
-      accountId: normalizeOptionalString(delivery.accountId),
-    })
+    (normalizeOptionalString(delivery.sessionKey) === undefined &&
+      !hasExplicitCronDeliveryTarget({
+        target: delivery.target === "owner" ? "owner" : undefined,
+        channel: normalizeMessageChannel(normalizeOptionalString(delivery.channel)),
+        to: normalizeOptionalString(delivery.to),
+        threadId: normalizeOptionalThreadValue(delivery.threadId),
+        accountId: normalizeOptionalString(delivery.accountId),
+      }))
   );
 }
 

@@ -18,6 +18,7 @@ export type CronAddOptions = {
   operatorSourceExecutionRevision?: string;
   inferenceBinding?: null;
   sourceConversation?: CronStoredJob["sourceConversation"];
+  deliveryConversation?: CronStoredJob["deliveryConversation"];
   streamSandbox?: CronStoredJob["streamSandbox"];
   streamOperatorSource?: CronStoredJob["streamOperatorSource"];
   skillLibrarySelections?: CronStoredJob["skillLibrarySelections"];

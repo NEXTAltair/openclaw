@@ -35,6 +35,7 @@ import {
 } from "../../config/sessions/session-source-authority.js";
 import { sessionToolOverridesEqual } from "../../config/sessions/session-tool-overrides.js";
 import type { ScheduledRequesterRef } from "../../cron/execution-context.js";
+import { resolveCronRunToolsAllow } from "../../cron/tools-allow.js";
 import { admitScheduledRequesterGrant } from "../../gateway/operator-admission.js";
 import type { RestartRecoveryOperatorSource } from "../../gateway/operator-run-recovery-source.codec.js";
 import {
@@ -68,7 +69,7 @@ import {
   type PreparedCommandOwnerAuthority,
 } from "../command-owner-facts.js";
 import { resolveEffectiveReplyRoute } from "./effective-reply-route.js";
-import type { SessionEventTarget } from "./session-event-contract.js";
+import type { SessionEventOptions, SessionEventTarget } from "./session-event-contract.js";
 import { narrowSessionEventSettings } from "./session-event-policy-inheritance.js";
 
 const targetScopes = resolveGlobalSingleton(
@@ -742,6 +743,15 @@ export function intersectSessionEventToolsAllow(
     ),
   ].filter((name) => matchers.every((matches) => matches(name)));
   return attachToolAllowlistIntersection(candidates, restrictions);
+}
+
+export function resolveSessionEventToolsAllow(
+  options: Pick<SessionEventOptions, "scheduledAutomation" | "expectedTarget">,
+): string[] | undefined {
+  const jobTools = options.scheduledAutomation
+    ? resolveCronRunToolsAllow(options.scheduledAutomation.job)
+    : undefined;
+  return intersectSessionEventToolsAllow(jobTools, options.expectedTarget?.toolsAllow);
 }
 
 export function assertSessionEventSettingsCurrent(

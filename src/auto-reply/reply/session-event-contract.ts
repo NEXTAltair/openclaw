@@ -41,6 +41,10 @@ export type SessionEventOutcome = {
   previouslyCommitted?: true;
   delivered: boolean;
   conversationResultCommitted?: true;
+  /** A selected announcement has its own destination and delivery outcome. */
+  selectedConversationDelivery?:
+    | { status: "delivered" }
+    | { status: "not-delivered"; error: string };
   summary?: string;
   nextCheckMs?: number;
   sourceDeliveryOutcome?: SourceDeliveryOutcome;

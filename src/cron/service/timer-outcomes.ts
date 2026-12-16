@@ -311,6 +311,7 @@ export function applyJobResult(
                 }
               : notice,
           text: result.error ?? "Automation paused: its parent conversation is unavailable.",
+          atMs: result.endedAt,
         });
       }
     }

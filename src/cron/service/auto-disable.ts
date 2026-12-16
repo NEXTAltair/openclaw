@@ -29,5 +29,6 @@ export function autoDisableCronJob(params: {
       "Check automation history for details.",
       `Fix the underlying cause, then run \`openclaw automations enable ${job.id}\` to re-enable it.`,
     ].join("\n"),
+    atMs: params.atMs,
   });
 }

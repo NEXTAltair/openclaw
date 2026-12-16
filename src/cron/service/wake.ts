@@ -235,13 +235,19 @@ export async function enqueueCronNotification(
   }
   const alertSession =
     failureRoute && resolveCronFailureAlertSessionRoute(job, agentId, failureRoute);
-  const sessionKey = alertSession ? alertSession.sessionKey : owner.sessionKey;
+  const sessionKey =
+    job.deliveryConversation !== undefined
+      ? undefined
+      : alertSession
+        ? alertSession.sessionKey
+        : owner.sessionKey;
   const privateFallback =
-    options?.failedTransport &&
-    failureRoute &&
-    (Boolean(alertSession?.conversationKey) ||
-      failureRoute.target === "owner" ||
-      failureRoute.directPolicy === "block");
+    job.deliveryConversation !== undefined ||
+    (options?.failedTransport &&
+      failureRoute &&
+      (Boolean(alertSession?.conversationKey) ||
+        failureRoute.target === "owner" ||
+        failureRoute.directPolicy === "block"));
   const deliveryContext = privateFallback
     ? { channel: INTERNAL_MESSAGE_CHANNEL }
     : sessionKey || (kind === "auto-disabled" && agentId)
@@ -258,7 +264,9 @@ export async function enqueueCronNotification(
     ...(kind === "auto-disabled" && notification.skipRepairAfterPost
       ? { skipRepairAfterPost: true as const }
       : {}),
-    ...(alertSession?.conversationKey ? { requireExactSessionKey: true as const } : {}),
+    ...(sessionKey && alertSession?.conversationKey
+      ? { requireExactSessionKey: true as const }
+      : {}),
     ...(privateFallback ? { deliver: false as const } : {}),
     ...(sessionKey ? {} : { createIfMissing: true as const }),
     ...(deliveryContext ? { deliveryContext } : {}),

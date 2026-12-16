@@ -255,8 +255,10 @@ export function resolveFailureAlert(
       ? (normalizeOptionalThreadValue(route?.threadId) ??
         (primaryThreadFallbackMatches ? primaryAnnounceRoute?.threadId : undefined))
       : undefined;
+  // An explicit failure route, even "last" without a recipient, never reuses a selected conversation.
   const primaryRouteMatches =
     primaryRecipientMatches &&
+    !(job.delivery?.sessionKey !== undefined && alternateRoute !== null) &&
     accountId === primaryAnnounceRoute?.accountId &&
     normalizeOptionalStringifiedId(threadId) ===
       normalizeOptionalStringifiedId(primaryAnnounceRoute?.threadId);
@@ -674,6 +676,7 @@ function maybeEmitFailureAlert(
       const accessHint = keyHint ?? accountHint ?? login?.hint;
       params.deferredNotifications.push({
         kind: "auto-disabled",
+        atMs: state.deps.nowMs(),
         skipRepairAfterPost: true,
         job: cronNotificationJob(params.job),
         text: (params.terminalAuthRecovery !== undefined || params.errorReason === "auth_permanent"
@@ -785,6 +788,7 @@ function maybeEmitFailureAlert(
   if (ownerConversation && isSignInFailure(params.errorReason) && !plainOnly) {
     params.deferredNotifications.push({
       kind: "auto-disabled",
+      atMs: state.deps.nowMs(),
       skipRepairAfterPost: true,
       job,
       text: alert.payload.text ?? "",

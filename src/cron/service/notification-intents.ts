@@ -1,7 +1,11 @@
 import type { ReplyPayload } from "../../auto-reply/reply-payload.js";
 import { normalizeOptionalAgentId, parseAgentSessionKey } from "../../routing/session-key.js";
+import { tryResolveCronJobEffectiveAgentId } from "../agent-id.js";
 import { hasExplicitCronDeliveryTarget } from "../delivery-target-validation.js";
-import { resolveCronDeliverySessionKey } from "../session-target.js";
+import {
+  resolveCronDeliverySessionKey,
+  resolveCronSelectedConversation,
+} from "../session-target.js";
 import type { CronDelivery, CronJob, CronMessageChannel, CronStoredJob } from "../types.js";
 
 export type CronNotificationRouting = { defaultAgentId?: string };
@@ -27,6 +31,12 @@ export type CronNotificationJob = Pick<
   | "wakeMode"
   | "owner"
 > & {
+  /**
+   * The selected conversation that receives primary-route and safety notices. `null` marks a
+   * selection without a captured generation: notices then fail over to the owning agent, never
+   * to the creating conversation or a remembered route.
+   */
+  deliveryConversation?: CronStoredJob["deliveryConversation"] | null;
   state: Pick<
     CronJob["state"],
     "lastRunAtMs" | "lastFailureAlertAtMs" | "lastFailureNotificationId"
@@ -34,6 +44,7 @@ export type CronNotificationJob = Pick<
 };
 
 export function cronNotificationJob(job: CronStoredJob): CronNotificationJob {
+  const deliveryConversation = resolveCronSelectedConversation(job);
   return {
     id: job.id,
     name: job.name,
@@ -43,6 +54,9 @@ export function cronNotificationJob(job: CronStoredJob): CronNotificationJob {
     ...(job.sourceConversation && { sourceConversation: { ...job.sourceConversation } }),
     owner: job.owner ? { ...job.owner } : undefined,
     wakeMode: job.wakeMode,
+    ...(deliveryConversation !== undefined
+      ? { deliveryConversation: deliveryConversation && { ...deliveryConversation } }
+      : {}),
     state: {
       lastRunAtMs: job.state.lastRunAtMs,
       lastFailureAlertAtMs: job.state.lastFailureAlertAtMs,
@@ -55,6 +69,11 @@ export function resolveCronNotificationQueueOwner(
   job: CronNotificationJob,
   kind: CronNotificationIntent["kind"],
 ) {
+  // A job with a selected conversation must not fall back into its creating or execution
+  // session; its owning agent's main session receives the in-app notice instead.
+  if (job.deliveryConversation !== undefined) {
+    return { agentId: tryResolveCronJobEffectiveAgentId(job), sessionKey: undefined };
+  }
   const owner = kind === "auto-disabled" ? job.owner : undefined;
   const ownerSessionKey = owner?.sessionKey?.trim() || undefined;
   const sessionKey =
@@ -143,7 +162,13 @@ type CronFailureAlertNotification = {
 };
 
 export type CronNotificationIntent = { routing?: CronNotificationRouting } & (
-  | { kind: "auto-disabled"; job: CronNotificationJob; text: string; skipRepairAfterPost?: true }
+  | {
+      kind: "auto-disabled";
+      job: CronNotificationJob;
+      text: string;
+      atMs: number;
+      skipRepairAfterPost?: true;
+    }
   | {
       kind: "failure-repair";
       job: CronNotificationJob;

@@ -38,10 +38,42 @@ export async function dispatchCronNotification(
         );
   }
   if (notification.kind === "auto-disabled") {
+    if (notification.job.deliveryConversation && state.deps.sendCronFailureAlert) {
+      transportSelectedSafetyNotice(state, notification, routing);
+      return;
+    }
     await enqueueCronNotification(state, notification, routing);
   } else {
     await transportFailureAlert(state, notification, routing);
   }
+}
+
+function transportSelectedSafetyNotice(
+  state: CronServiceState,
+  notification: Extract<CronNotificationIntent, { kind: "auto-disabled" }>,
+  routing: CronNotificationRouting,
+): void {
+  void state.deps
+    .sendCronFailureAlert?.({
+      job: notification.job,
+      routing,
+      payload: { text: notification.text },
+      runAtMs: notification.atMs,
+      channel: "last",
+      mode: "announce",
+      notice: "auto-disabled",
+      onDeliverySettled: async (outcome) => {
+        if (outcome.status === "not-delivered") {
+          await enqueueCronNotification(state, notification, routing);
+        }
+      },
+    })
+    .catch((err: unknown) => {
+      state.deps.log.warn(
+        { jobId: notification.job.id, err: String(err) },
+        "cron: auto-disable notice delivery failed",
+      );
+    });
 }
 
 async function requestFailureRepair(
@@ -187,6 +219,7 @@ async function transportFailureAlert(
       mode: params.route.mode,
       accountId: params.route.accountId,
       threadId: params.route.threadId,
+      alternateRoute: params.route.alternateRoute,
       ...(params.route.alternateRoute ? { inheritSessionThread: false as const } : {}),
       onDeliverySettled: async (outcome) => {
         const recordResult = await recordFailureAlertOutcome(

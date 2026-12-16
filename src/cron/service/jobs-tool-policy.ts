@@ -94,8 +94,13 @@ export function resolveCronRequesterExecutionRevision(job: CronStoredJob): strin
     ownerProfileId: _ownerProfileId,
     ownerTransferPending: _ownerTransferPending,
     toolsAllowProvenance: _toolsAllowProvenance,
+    deliveryConversation: _deliveryConversation,
     ...executableJob
   } = job;
+  if (executableJob.delivery?.sessionKey !== undefined) {
+    const { sessionKey: _sessionKey, ...delivery } = executableJob.delivery;
+    return resolveCronJobRunRevision({ ...executableJob, delivery });
+  }
   return resolveCronJobRunRevision(executableJob);
 }
 

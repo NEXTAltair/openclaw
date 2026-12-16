@@ -73,6 +73,7 @@ import {
 import {
   assertValidCronUpdatePatch,
   captureCronCreatorSession,
+  captureCronDeliveryConversation,
   normalizeCronUpdateRequest,
   prepareCronModelSelectionGuard,
 } from "./cron-input-validation.js";
@@ -281,6 +282,7 @@ export const cronHandlers: GatewayRequestHandlers = {
     const requiresStreamExec = cronUpdateRequiresStreamExecAuthority(patch, currentJob);
     let captureNativeStreamSource: boolean;
     let creatorSessionId: string | undefined;
+    let deliveryConversation: Awaited<ReturnType<typeof captureCronDeliveryConversation>>;
     if (respondCronPatchOutsideCallerScope(patch, callerScope, respond)) {
       return;
     }
@@ -358,6 +360,7 @@ export const cronHandlers: GatewayRequestHandlers = {
         nextJob,
         context.cron.getDefaultAgentId(),
         takingOwnership,
+        patch,
       );
       if (
         callerScope?.manageAll &&
@@ -430,6 +433,19 @@ export const cronHandlers: GatewayRequestHandlers = {
         };
       }
       const nextJob = await validateUpdate(currentJob);
+      if (
+        typeof patch.delivery?.sessionKey === "string" ||
+        ("agentId" in patch && nextJob.delivery?.sessionKey !== undefined)
+      ) {
+        deliveryConversation = await captureCronDeliveryConversation({
+          cfg,
+          job: nextJob,
+          defaultAgentId: context.cron.getDefaultAgentId(),
+        });
+        if (deliveryConversation && typeof patch.delivery?.sessionKey === "string") {
+          patch.delivery.sessionKey = deliveryConversation.sessionKey;
+        }
+      }
       const agentTurnRenamed =
         nextJob.payload.kind === "agentTurn" && nextJob.name !== currentJob.name;
       const scriptExecutionChanged = () =>
@@ -628,6 +644,7 @@ export const cronHandlers: GatewayRequestHandlers = {
         : {}),
       ...toolOptions,
       ...(accountOnly ? { inferenceBinding: null } : {}),
+      ...(deliveryConversation ? { deliveryConversation } : {}),
       commitGuard,
       ...(capture ? { captureRuntimeAuthority: capture.captureRuntimeAuthority } : {}),
     };
@@ -726,7 +743,7 @@ export const cronHandlers: GatewayRequestHandlers = {
               deliveryPreview = await resolveCronDeliveryFailurePreview({
                 cfg,
                 defaultAgentId: context.cron.getDefaultAgentId(),
-                job: nextJob,
+                job: deliveryConversation ? { ...nextJob, deliveryConversation } : nextJob,
               });
               updateOptions.execPolicy = execPolicy;
               updateOptions.toolsAllowProvenance = currentJob.requiresOperatorSource
