@@ -182,16 +182,12 @@ const enSessionOrganization = {
     archiveGroupEmpty: "There are no unarchived sessions in this group.",
     archiveGroupListFailed:
       "OpenClaw couldn’t load every session in this group, so it didn’t archive any. Choose Archive all again.",
-    automationPauseArchiveOne: "This session’s automations will pause.",
-    automationPauseArchiveOther:
-      "Automations are bound to {count} of these conversations. Archiving a conversation pauses its automations.",
     automationDeleteWarningOne:
       'Automations linked to "{session}" may keep running after deletion. Disable or remove them separately.',
     automationDeleteWarningOther:
       "Automations linked to {count} of these conversations may keep running after deletion. Disable or remove them separately.",
     automationPauseUnlisted: "Automation names are unavailable right now.",
     automationPauseMore: "+{count} more",
-    archiveAnyway: "Archive anyway",
     deleteAnyway: "Delete anyway",
     archiveTreeRootRequired:
       "Archive the parent session and its nested sessions, not an individual subagent session.",

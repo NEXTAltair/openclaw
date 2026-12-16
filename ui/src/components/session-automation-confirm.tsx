@@ -22,7 +22,7 @@ type SessionAutomationTarget = {
 };
 
 export type BoundAutomationNotice = {
-  action: "archive" | "delete";
+  action: "delete";
   message: string;
   jobs?: readonly CronCompactJob[];
   automationCount: number;
@@ -45,7 +45,7 @@ export function confirmWithBoundAutomations<T>(
   present: (notice: BoundAutomationNotice | null) => Promise<T>,
   confirmed: (result: T) => boolean,
 ): Promise<T> {
-  if (!hasBoundAutomation(request.sessions)) {
+  if (request.action === "archive" || !hasBoundAutomation(request.sessions)) {
     return present(null);
   }
   return readBoundAutomationNotice(request).then(async (notice) => {
@@ -63,24 +63,20 @@ async function readBoundAutomationNotice(
   const { jobs, total } = await listBoundAutomations(params.gateway.snapshot, targets, params);
   const single = params.sessions.length === 1 ? params.sessions[0] : undefined;
   const message = t(
-    params.action === "archive"
-      ? single
-        ? "sessionsView.automationPauseArchiveOne"
-        : "sessionsView.automationPauseArchiveOther"
-      : single
-        ? "sessionsView.automationDeleteWarningOne"
-        : "sessionsView.automationDeleteWarningOther",
+    single
+      ? "sessionsView.automationDeleteWarningOne"
+      : "sessionsView.automationDeleteWarningOther",
     { session: single?.label ?? single?.key ?? "", count: String(targets.length) },
   );
   if (jobs.length === 0) {
     return {
-      action: params.action,
+      action: "delete",
       message: message + "\n\n" + t("sessionsView.automationPauseUnlisted"),
       automationCount: targets.length,
     };
   }
   return {
-    action: params.action,
+    action: "delete",
     message,
     jobs: jobs.slice(0, LISTED_AUTOMATION_LIMIT),
     automationCount: total,
@@ -149,9 +145,7 @@ export function withBoundAutomationNotice<T extends ConfirmDialogOptions>(
     ...(jobs
       ? { details: () => <BoundAutomationCards jobs={jobs} total={notice.automationCount} /> }
       : {}),
-    confirmLabel: t(
-      notice.action === "archive" ? "sessionsView.archiveAnyway" : "sessionsView.deleteAnyway",
-    ),
+    confirmLabel: t("sessionsView.deleteAnyway"),
   };
 }
 
