@@ -209,6 +209,7 @@ export async function resolveCronRunPreparation(params: CronRunPreparationParams
       nowMs: now,
       forceNew: usesDetachedRunSession,
       exactRunSession: usesExactRunSession,
+      restoreArchived: true,
       hookExternalContentSource,
     });
     const sourceEntry = sourceSessionKey ? cronSession.store[sourceSessionKey] : undefined;

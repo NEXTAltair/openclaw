@@ -3,12 +3,10 @@ import type { SessionEntry } from "../../config/sessions.js";
 import type { SessionEntryCommitContext } from "../../config/sessions/session-accessor.types.js";
 import { archiveSubagentDescendants } from "../../config/sessions/session-subagent-archive.js";
 import type { OpenClawConfig } from "../../config/types.openclaw.js";
-import { disableCronJobsBoundToSessions } from "../../cron/job-session-bindings.js";
 import { formatErrorMessage } from "../../infra/errors.js";
 import { triggerSessionPatchHook } from "../session-patch-hooks.js";
 import { emitSessionsChanged } from "./session-change-event.js";
 import { registerCommittedSessionCategory } from "./session-create-category.js";
-import type { SessionPatchDiagnostics } from "./sessions-patch-diagnostics.js";
 import { persistSessionPatchModelSelection } from "./sessions-patch-model-selection.js";
 import type { GroupAdmissionResult } from "./sessions-patch-types.js";
 import { sessionLog } from "./sessions-shared.js";
@@ -18,9 +16,7 @@ export async function publishSessionPatchEffects(params: {
   cfg: OpenClawConfig;
   context: GatewayRequestContext;
   callerScopes: readonly string[];
-  callerCanManageCron: boolean;
   requesterProfileId?: string;
-  diagnostics?: SessionPatchDiagnostics;
   targets: Array<{
     accessChanged: boolean;
     entry: SessionEntry;
@@ -36,7 +32,6 @@ export async function publishSessionPatchEffects(params: {
     };
   }>;
 }): Promise<boolean> {
-  const archivedSessionKeys = new Set<string>();
   for (const { target, entry, accessChanged, assertCurrent } of params.targets) {
     triggerSessionPatchHook({
       cfg: params.cfg,
@@ -90,7 +85,6 @@ export async function publishSessionPatchEffects(params: {
       });
     }
     if (target.fullPatch.archived === true) {
-      archivedSessionKeys.add(target.canonicalKey);
       if (entry.archivedAt !== undefined && target.initialEntry?.archivedAt === undefined) {
         try {
           await archiveSubagentDescendants({
@@ -112,29 +106,6 @@ export async function publishSessionPatchEffects(params: {
     }
   }
 
-  if (params.callerCanManageCron && archivedSessionKeys.size > 0) {
-    const timing = params.diagnostics?.scope("cronEffects");
-    try {
-      const disabledBySession = await disableCronJobsBoundToSessions({
-        cron: params.context.cron,
-        cfg: params.cfg,
-        sessionKeys: [...archivedSessionKeys],
-      });
-      for (const [sessionKey, disabledJobIds] of disabledBySession) {
-        if (disabledJobIds.length > 0) {
-          sessionLog.info(
-            `sessions.patch: disabled cron jobs bound to archived session ${sessionKey}: ${disabledJobIds.join(", ")}`,
-          );
-        }
-      }
-    } catch (error) {
-      sessionLog.warn(
-        `sessions.patch: failed to disable cron jobs for archived sessions: ${formatErrorMessage(error)}`,
-      );
-    } finally {
-      timing?.finish();
-    }
-  }
   return params.targets.some(
     ({ target, entry }) =>
       target.fullPatch.archived === true &&

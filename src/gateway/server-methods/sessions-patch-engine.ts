@@ -749,9 +749,7 @@ export async function executeSessionPatchMutations(params: ExecuteSessionPatchMu
     cfg,
     context: params.context,
     callerScopes,
-    callerCanManageCron: callerIsAdmin,
     requesterProfileId: operatorAuthority?.profileId,
-    diagnostics: params.diagnostics,
     targets: activePrepared.flatMap((target) => {
       const outcome = outcomes[target.index];
       return outcome?.ok && outcome.applied
