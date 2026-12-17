@@ -28,7 +28,7 @@ const proxy = "https://proxy.invalid/v1";
 const optedIn = { supportsPromptCacheKey: true, supportsLongCacheRetention: true };
 
 const gpt5 = { modelId: "gpt-5.4", profileId: "openclaw/openai-gpt-5" };
-const gpt6 = { modelId: "gpt-6", profileId: "openclaw/openai" };
+const gpt6 = { modelId: "gpt-6", profileId: "openclaw/openai-gpt-5" };
 const routes = [
   { ...gpt5, baseUrl: direct, compat: undefined, promptCacheKey: "cache-key", key: "cache-key" },
   { ...gpt6, baseUrl: direct, compat: undefined, promptCacheKey: undefined, key: "session" },

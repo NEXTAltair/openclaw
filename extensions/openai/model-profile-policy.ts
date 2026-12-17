@@ -14,7 +14,7 @@ export function resolveModelProfileClasses(ctx: ProviderModelProfileClassesConte
   }
   return [
     ...ctx.classes.filter((value) => value !== GPT5_PROMPT_CLASS),
-    major === "5" ? OPENAI_GPT5_CLASS : OPENAI_CLASS,
+    Number(major) <= 6 ? OPENAI_GPT5_CLASS : OPENAI_CLASS,
   ];
 }
 

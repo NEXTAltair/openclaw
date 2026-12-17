@@ -97,8 +97,8 @@ const routes = [
     authMode: "api-key",
     authRequirement: "api-key",
     personality: "friendly",
-    behavior: undefined,
-    style: undefined,
+    behavior: behaviorBytes,
+    style: friendlyBytes,
     extra: [true, "low"],
   },
 ] as const;

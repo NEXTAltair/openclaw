@@ -32,14 +32,14 @@ const handle = {
 };
 
 describe("profile generation defaults", () => {
-  it("gives later GPT generations the OpenAI defaults without the GPT-5 prompt", () => {
+  it("gives GPT-6 the GPT-5 prompt and OpenAI defaults", () => {
     const profile = resolveBuiltInModelProfile(
       { ...context, canonicalModelId: "gpt-6.2-sol" },
       undefined,
       policy,
     );
-    expect(profile.resolved.profileId).toBe("openclaw/openai");
-    expect(profile.resolved.common?.behavior?.chat?.prompt?.instructions).toBeUndefined();
+    expect(profile.resolved.profileId).toBe("openclaw/openai-gpt-5");
+    expect(profile.resolved.common?.behavior?.chat?.prompt?.instructions).toBeDefined();
     expect(profile.resolved.common?.behavior?.chat?.defaults).toEqual({
       tools: { parallelCalls: true },
       generation: { verbosity: "low" },

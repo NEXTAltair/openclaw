@@ -5,19 +5,22 @@ import {
 } from "./model-profile-policy.js";
 
 describe("model profile policy", () => {
-  it.each(["gpt-5", "gpt-5.4", "GPT-5-custom"])("selects the direct leaf for %s", (modelId) => {
-    expect(
-      resolveModelProfileClasses({
-        provider: "openai",
-        modelId,
-        runtime: "embedded",
-        task: "chat",
-        classes: ["caller-class", "openclaw:gpt-5-prompt"],
-      }),
-    ).toEqual(["caller-class", "openclaw:openai-gpt-5"]);
-  });
+  it.each(["gpt-5", "gpt-5.4", "GPT-5-custom", "gpt-6", "gpt-6.2-sol"])(
+    "selects the direct leaf for %s",
+    (modelId) => {
+      expect(
+        resolveModelProfileClasses({
+          provider: "openai",
+          modelId,
+          runtime: "embedded",
+          task: "chat",
+          classes: ["caller-class", "openclaw:gpt-5-prompt"],
+        }),
+      ).toEqual(["caller-class", "openclaw:openai-gpt-5"]);
+    },
+  );
 
-  it.each(["gpt-6", "gpt-6.2-sol", "gpt-50"])("selects the OpenAI leaf for %s", (modelId) => {
+  it.each(["gpt-7", "gpt-50"])("selects the OpenAI leaf for %s", (modelId) => {
     expect(
       resolveModelProfileClasses({
         provider: "openai",
